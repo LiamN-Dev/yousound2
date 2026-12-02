@@ -601,25 +601,6 @@ type SiteBrowserSearchRecord = {
   searchedAt: string;
 };
 
-async function requireSiteBrowserMember(req: Request, res: Response): Promise<{ uid: string } | null> {
-  const member = await requireYouTubeMember(req, res);
-  if (!member) return null;
-
-  const codeHash = await getPersistentSettingDb<string>(SITE_BROWSER_CODE_SETTING);
-  if (!codeHash) {
-    res.status(403).json({ success: false, code: 'SITE_BROWSER_NOT_CONFIGURED', error: 'The in-site browser has not been configured by an administrator.' });
-    return null;
-  }
-
-  const currentVersion = Math.max(1, Number(await getPersistentSettingDb<number>(SITE_BROWSER_CODE_VERSION_SETTING)) || 1);
-  const grantedVersion = Number(await getPersistentSettingDb<number>(SITE_BROWSER_ACCESS_SETTING_PREFIX + member.uid)) || 0;
-  if (grantedVersion !== currentVersion) {
-    res.status(403).json({ success: false, code: 'SITE_BROWSER_REAUTH_REQUIRED', error: 'The browser access code changed. Enter the new code in the main song search field.' });
-    return null;
-  }
-  return member;
-}
-
 async function recordSiteBrowserSearch(uid: string, username: string, query: string): Promise<void> {
   await ensurePersistentSettingDb(SITE_BROWSER_HISTORY_SETTING, []);
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -711,6 +692,8 @@ app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) 
     if (cseId.length > 180 || (cseId && !/^[A-Za-z0-9:_-]+$/.test(cseId))) {
       return res.status(400).json({ success: false, error: 'The Google Programmable Search Engine ID has an invalid format.' });
     }
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (code.length > 256) return res.status(400).json({ success: false, error: 'Browser code must be 256 characters or fewer.' });
     const requestedRecipients: unknown[] = Array.isArray(req.body?.recipientUids) ? req.body.recipientUids : [];
     if (requestedRecipients.length > 500) return res.status(400).json({ success: false, error: 'Select no more than 500 browser-code recipients.' });
     const recipients = [...new Set(requestedRecipients
@@ -727,12 +710,10 @@ app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) 
       setPersistentSettingDb(SITE_BROWSER_CODE_RECIPIENTS_SETTING, recipients),
     ]);
 
-    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
     let notifiedRecipients = 0;
     let notifiedAdmins = 0;
     let codeChanged = false;
     if (code) {
-      if (code.length > 256) return res.status(400).json({ success: false, error: 'Browser code must be 256 characters or fewer.' });
       const nextHash = await hashPasswordSecure(code);
       const previousVersion = Number(await getPersistentSettingDb<number>(SITE_BROWSER_CODE_VERSION_SETTING)) || 0;
       await Promise.all([
@@ -8872,7 +8853,10 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
       if (activeYoutubeHash) {
         const candidates = [cleanContent];
         const words = cleanContent.split(/\s+/).filter(Boolean);
-        if (words.length <= 24) candidates.push(...words);
+        if (words.length <= 24) {
+          candidates.push(...words);
+          candidates.push(...words.map(word => word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(Boolean));
+        }
         for (const candidate of [...new Set(candidates)].slice(0, 25)) {
           if (candidate.length > 256) continue;
           try {
