@@ -5,6 +5,7 @@ import { AudioProvider, useAudio } from './context/AudioContext';
 import { Header } from './components/Header';
 import { PeriodicTableGate } from './components/PeriodicTableGate';
 import { YouTubeMode } from './components/YouTubeMode';
+import { SiteBrowserMode } from './components/SiteBrowserMode';
 import { LegacyHeader } from './components/LegacyHeader';
 import { PersonalizedBar } from './components/PersonalizedBar';
 import { SongCard } from './components/SongCard';
@@ -60,6 +61,7 @@ const MainAppContent: React.FC = () => {
 
   const [isYouTubePromptOpen, setIsYouTubePromptOpen] = useState(false);
   const [isYouTubeModeOpen, setIsYouTubeModeOpen] = useState(false);
+  const [isSiteBrowserOpen, setIsSiteBrowserOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'library' | 'radio' | 'playlists' | 'favorites' | 'chat' | 'status' | 'games' | 'admin'>('library');
   const [openChatAssistantRequest, setOpenChatAssistantRequest] = useState(0);
   const handleChatAIRequestHandled = useCallback(() => setOpenChatAssistantRequest(0), []);
@@ -70,19 +72,32 @@ const MainAppContent: React.FC = () => {
     const code = searchQuery.trim();
     if (!code) return;
     try {
-      const response = await fetch('/api/youtube-mode/activate', {
+      const youtubeResponse = await fetch('/api/youtube-mode/activate', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code }),
       });
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data.success) {
+      const youtubeData = await youtubeResponse.json().catch(() => ({}));
+      if (youtubeResponse.ok && youtubeData.success) {
         setSearchQuery('');
         setIsYouTubePromptOpen(true);
+        return;
+      }
+
+      const browserResponse = await fetch('/api/site-browser/activate', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      const browserData = await browserResponse.json().catch(() => ({}));
+      if (browserResponse.ok && browserData.success) {
+        setSearchQuery('');
+        setIsSiteBrowserOpen(true);
       }
     } catch (error) {
-      console.error('YouTube mode activation check failed:', error);
+      console.error('Access-code activation failed:', error);
     }
   };
 
@@ -494,6 +509,7 @@ const MainAppContent: React.FC = () => {
         </div>
       )}
       {isYouTubeModeOpen && <YouTubeMode onClose={() => setIsYouTubeModeOpen(false)} />}
+      {isSiteBrowserOpen && <SiteBrowserMode onClose={() => setIsSiteBrowserOpen(false)} />}
     </div>
   );
 };

@@ -293,6 +293,11 @@ app.use('/api/games/crossy-road', crossyRoadRouter);
 const YOUTUBE_MODE_CODE_SETTING = 'youtube_mode_activation_hash_v1';
 const YOUTUBE_MODE_ACCESS_LOG_SETTING = 'youtube_mode_successful_access_log_v1';
 const YOUTUBE_MODE_CODE_RECIPIENTS_SETTING = 'youtube_mode_code_recipients_v1';
+const SITE_BROWSER_CODE_SETTING = 'site_browser_activation_hash_v1';
+const SITE_BROWSER_CODE_VERSION_SETTING = 'site_browser_activation_version_v1';
+const SITE_BROWSER_CODE_RECIPIENTS_SETTING = 'site_browser_code_recipients_v1';
+const SITE_BROWSER_ACCESS_SETTING_PREFIX = 'site_browser_access_version_v1:';
+const SITE_BROWSER_HISTORY_SETTING = 'site_browser_search_history_v1';
 const EMERGENCY_SHUTDOWN_TRUSTED_SETTING = 'emergency_shutdown_trusted_uids_v1';
 const EMERGENCY_SHUTDOWN_CHALLENGE_PREFIX = 'emergency_shutdown_challenge_v1:';
 const YOUSOUND_AI_ID = 'yousound-ai';
@@ -309,6 +314,18 @@ async function getUidListSetting(key: string): Promise<string[]> {
   return [...new Set(stored.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).map(value => value.trim()))].slice(0, 500);
 }
 
+async function removeUidFromUidSetting(key: string, uid: string): Promise<boolean> {
+  await ensurePersistentSettingDb(key, []);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const stored = await getPersistentSettingDb<unknown>(key);
+    const current = Array.isArray(stored) ? stored.filter((value): value is string => typeof value === 'string') : [];
+    if (!current.includes(uid)) return false;
+    const next = current.filter(value => value !== uid);
+    if (await compareAndSetPersistentSettingDb(key, stored, next)) return true;
+  }
+  throw new Error('Could not update the code-recipient list after concurrent changes.');
+}
+
 function isActiveChatAccount(user: any): boolean {
   return Boolean(user && user.isApproved && !user.isSuspended && !user.isLocked && !user.chatBlocked);
 }
@@ -316,7 +333,7 @@ function isActiveChatAccount(user: any): boolean {
 async function sendYouSoundAiMessage(
   uid: string,
   content: string,
-  options: { replacePreviousCode?: boolean } = {}
+  options: { replacePreviousCode?: boolean; replacePreviousCodePrefix?: string } = {}
 ): Promise<boolean> {
   const recipient = await getUserByUid(uid);
   if (!isActiveChatAccount(recipient)) return false;
@@ -334,7 +351,8 @@ async function sendYouSoundAiMessage(
   if (options.replacePreviousCode) {
     const previousMessages = await getChatMessagesDb(threadId);
     for (const message of previousMessages as any[]) {
-      if (message.senderId === YOUSOUND_AI_ID && String(message.content || '').startsWith('[YOUTUBE ACCESS CODE]')) {
+      const replacePrefix = options.replacePreviousCodePrefix || '[YOUTUBE ACCESS CODE]';
+      if (message.senderId === YOUSOUND_AI_ID && String(message.content || '').startsWith(replacePrefix)) {
         await deleteChatMessageDb(message.id);
       }
     }
@@ -573,6 +591,296 @@ app.get('/api/admin/youtube-mode/access-log', async (_req: Request, res: Respons
   }
 });
 
+
+// ----------------- IN-SITE BRAVE SEARCH BROWSER -----------------
+type SiteBrowserSearchRecord = {
+  uid: string;
+  username: string;
+  query: string;
+  searchedAt: string;
+};
+
+async function recordSiteBrowserSearch(uid: string, username: string, query: string): Promise<void> {
+  await ensurePersistentSettingDb(SITE_BROWSER_HISTORY_SETTING, []);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const stored = await getPersistentSettingDb<SiteBrowserSearchRecord[]>(SITE_BROWSER_HISTORY_SETTING);
+    const current = Array.isArray(stored) ? stored : [];
+    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const retained = current.filter(item => Date.parse(item.searchedAt) >= cutoff);
+    retained.push({ uid, username, query: query.slice(0, 300), searchedAt: new Date().toISOString() });
+    if (await compareAndSetPersistentSettingDb(SITE_BROWSER_HISTORY_SETTING, stored, retained.slice(-1000))) return;
+  }
+  throw new Error('Could not save the browser search-history record after concurrent updates.');
+}
+
+app.post('/api/site-browser/activate', async (req: Request, res: Response) => {
+  try {
+    const member = await requireYouTubeMember(req, res);
+    if (!member) return;
+    const supplied = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (!supplied || supplied.length > 256) return res.json({ success: false });
+    const stored = await getPersistentSettingDb<string>(SITE_BROWSER_CODE_SETTING);
+    if (!stored) return res.status(403).json({ success: false, code: 'SITE_BROWSER_NOT_CONFIGURED', error: 'The in-site browser has not been configured.' });
+    const check = await verifyPassword(supplied, stored);
+    if (!check.ok) return res.json({ success: false });
+    const version = Math.max(1, Number(await getPersistentSettingDb<number>(SITE_BROWSER_CODE_VERSION_SETTING)) || 1);
+    await setPersistentSettingDb(SITE_BROWSER_ACCESS_SETTING_PREFIX + member.uid, version);
+    return res.json({ success: true, configured: Boolean(String(process.env.BRAVE_SEARCH_API_KEY || '').trim()) });
+  } catch (error: any) {
+    console.error('[Site Browser] Activation failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Browser activation is unavailable.' });
+  }
+});
+
+app.get('/api/site-browser/config', async (req: Request, res: Response) => {
+  try {
+    const member = await requireSiteBrowserMember(req, res);
+    if (!member) return;
+    const apiKey = String(process.env.BRAVE_SEARCH_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        code: 'BRAVE_SEARCH_NOT_CONFIGURED',
+        error: 'Brave Search is not configured yet. An administrator must add BRAVE_SEARCH_API_KEY to the YouSound server environment.',
+      });
+    }
+    return res.setHeader('Cache-Control', 'no-store, private').json({ success: true, provider: 'Brave Search' });
+  } catch (error: any) {
+    console.error('[Site Browser] Configuration read failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Could not load browser settings.' });
+  }
+});
+
+app.post('/api/site-browser/search', async (req: Request, res: Response) => {
+  try {
+    const member = await requireSiteBrowserMember(req, res);
+    if (!member) return;
+    if (req.body?.consentAcknowledged !== true) {
+      return res.status(400).json({ success: false, error: 'Acknowledge the search-history notice before searching.' });
+    }
+
+    const query = typeof req.body?.query === 'string' ? req.body.query.trim().slice(0, 300) : '';
+    if (!query) return res.status(400).json({ success: false, error: 'Enter a search term.' });
+    if (query.split(/\s+/).filter(Boolean).length > 50) {
+      return res.status(400).json({ success: false, error: 'Search terms must be 50 words or fewer.' });
+    }
+    const requestedOffset = Number(req.body?.offset);
+    const offset = Number.isInteger(requestedOffset) ? Math.min(9, Math.max(0, requestedOffset)) : 0;
+    const apiKey = String(process.env.BRAVE_SEARCH_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(503).json({ success: false, code: 'BRAVE_SEARCH_NOT_CONFIGURED', error: 'Brave Search is not configured. Ask an administrator to add BRAVE_SEARCH_API_KEY on the server.' });
+    }
+
+    const braveUrl = new URL('https://api.search.brave.com/res/v1/web/search');
+    braveUrl.searchParams.set('q', query);
+    braveUrl.searchParams.set('count', '20');
+    braveUrl.searchParams.set('offset', String(offset));
+    braveUrl.searchParams.set('country', 'US');
+    braveUrl.searchParams.set('search_lang', 'en');
+    braveUrl.searchParams.set('safesearch', 'strict');
+    braveUrl.searchParams.set('text_decorations', 'false');
+
+    const upstream = await fetch(braveUrl.toString(), {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'X-Subscription-Token': apiKey,
+      },
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!upstream.ok) {
+      const upstreamText = await upstream.text().catch(() => '');
+      console.error('[Site Browser] Brave Search request failed:', upstream.status, upstreamText.slice(0, 500));
+      if ([401, 403, 422].includes(upstream.status)) {
+        return res.status(502).json({ success: false, error: 'Brave Search rejected the server API key. Check BRAVE_SEARCH_API_KEY and the active Brave Search plan.' });
+      }
+      if (upstream.status === 429) {
+        return res.status(429).json({ success: false, error: 'Brave Search rate limit reached. Wait a moment and try again.' });
+      }
+      return res.status(502).json({ success: false, error: 'Brave Search is temporarily unavailable. Try again shortly.' });
+    }
+
+    const payload: any = await upstream.json();
+    const rawResults = Array.isArray(payload?.web?.results) ? payload.web.results : [];
+    const results = rawResults.slice(0, 20).map((item: any) => {
+      let safeUrl = '';
+      try {
+        const parsed = new URL(String(item?.url || ''));
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safeUrl = parsed.toString();
+      } catch {
+        safeUrl = '';
+      }
+      return {
+        title: String(item?.title || '').slice(0, 500),
+        url: safeUrl,
+        description: String(item?.description || '').slice(0, 1600),
+        age: String(item?.age || '').slice(0, 80),
+        hostname: String(item?.meta_url?.hostname || '').slice(0, 180),
+      };
+    }).filter((item: any) => item.title && item.url);
+
+    // Only log the initial search after Brave has returned a successful result.
+    if (offset === 0) {
+      const account = await getUserByUid(member.uid);
+      await recordSiteBrowserSearch(member.uid, String(account?.username || 'Unknown account'), query);
+    }
+
+    return res.setHeader('Cache-Control', 'no-store, private').json({
+      success: true,
+      provider: 'Brave Search',
+      query,
+      results,
+      offset,
+      moreResultsAvailable: payload?.query?.more_results_available === true,
+    });
+  } catch (error: any) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      return res.status(504).json({ success: false, error: 'Brave Search took too long to respond. Try again.' });
+    }
+    console.error('[Site Browser] Brave Search failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'The search could not be completed.' });
+  }
+});
+
+app.get('/api/admin/site-browser/settings', async (req: Request, res: Response) => {
+  if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
+  try {
+    const [codeHash, recipients, users] = await Promise.all([
+      getPersistentSettingDb<string>(SITE_BROWSER_CODE_SETTING),
+      getUidListSetting(SITE_BROWSER_CODE_RECIPIENTS_SETTING),
+      getUsersDb(),
+    ]);
+    const eligibleUsers = (Array.isArray(users) ? users : [])
+      .filter((user: any) => user?.role !== 'admin' && isActiveChatAccount(user))
+      .map((user: any) => ({ id: String(user.uid), username: String(user.username || 'User') }))
+      .sort((a, b) => a.username.localeCompare(b.username));
+    return res.json({
+      success: true,
+      configured: Boolean(codeHash),
+      braveConfigured: Boolean(String(process.env.BRAVE_SEARCH_API_KEY || '').trim()),
+      recipientUids: recipients,
+      eligibleUsers,
+    });
+  } catch (error: any) {
+    console.error('[Site Browser] Admin settings read failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Could not load browser settings.' });
+  }
+});
+
+app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) => {
+  if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
+  try {
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (code.length > 256) return res.status(400).json({ success: false, error: 'Browser code must be 256 characters or fewer.' });
+    const requestedRecipients: unknown[] = Array.isArray(req.body?.recipientUids) ? req.body.recipientUids : [];
+    if (requestedRecipients.length > 500) return res.status(400).json({ success: false, error: 'Select no more than 500 browser-code recipients.' });
+    const recipients = [...new Set(requestedRecipients
+      .filter((value): value is string => typeof value === 'string')
+      .map(value => value.trim())
+      .filter(Boolean))].slice(0, 500);
+    const users = await getUsersDb();
+    const usersByUid = new Map((Array.isArray(users) ? users : []).map((user: any) => [String(user.uid), user]));
+    const invalid = recipients.filter(uid => !isActiveChatAccount(usersByUid.get(uid)) || (usersByUid.get(uid) as any)?.role === 'admin');
+    if (invalid.length) return res.status(409).json({ success: false, error: 'One or more selected recipients are no longer active verified member accounts. Refresh and try again.' });
+
+    await setPersistentSettingDb(SITE_BROWSER_CODE_RECIPIENTS_SETTING, recipients);
+
+    let notifiedRecipients = 0;
+    let notifiedAdmins = 0;
+    let codeChanged = false;
+    if (code) {
+      const nextHash = await hashPasswordSecure(code);
+      const previousVersion = Number(await getPersistentSettingDb<number>(SITE_BROWSER_CODE_VERSION_SETTING)) || 0;
+      await setPersistentSettingDb(SITE_BROWSER_CODE_SETTING, nextHash);
+      try {
+        await setPersistentSettingDb(SITE_BROWSER_CODE_VERSION_SETTING, previousVersion + 1);
+      } catch (versionError) {
+        // Do not leave the new password active with an old access version.
+        await setPersistentSettingDb(SITE_BROWSER_CODE_SETTING, null).catch(() => undefined);
+        throw versionError;
+      }
+      codeChanged = true;
+
+      const adminUids = (Array.isArray(users) ? users : [])
+        .filter((user: any) => user?.role === 'admin' && isActiveChatAccount(user))
+        .map((user: any) => String(user.uid));
+      const adminSet = new Set(adminUids);
+      const allRecipients = [...new Set([...recipients, ...adminUids])];
+      const deliveries = await Promise.all(allRecipients.map(uid => sendYouSoundAiMessage(
+        uid,
+        adminSet.has(uid)
+          ? '[BROWSER ACCESS CODE]\n\nAdministrator copy: the YouSound in-site Brave Browser access code was changed.\n\n' + code + '\n\nKeep this code private. Enter it in the main YouSound song search field.'
+          : '[BROWSER ACCESS CODE]\n\nThe YouSound in-site Brave Browser access code has changed:\n\n' + code + '\n\nEnter it in the main YouSound song search field, then acknowledge the search-history notice. Keep it private.',
+        { replacePreviousCode: true, replacePreviousCodePrefix: '[BROWSER ACCESS CODE]' }
+      ).catch(error => {
+        console.warn('[Site Browser] Code delivery failed:', error?.message || error);
+        return false;
+      })));
+      const delivered = new Map<string, boolean>();
+      allRecipients.forEach((uid, index) => delivered.set(uid, Boolean(deliveries[index])));
+      notifiedRecipients = recipients.filter(uid => delivered.get(uid)).length;
+      notifiedAdmins = adminUids.filter(uid => delivered.get(uid)).length;
+    }
+    return res.json({
+      success: true,
+      configured: Boolean(code || await getPersistentSettingDb<string>(SITE_BROWSER_CODE_SETTING)),
+      braveConfigured: Boolean(String(process.env.BRAVE_SEARCH_API_KEY || '').trim()),
+      codeChanged,
+      notifiedRecipients,
+      selectedRecipients: recipients.length,
+      notifiedAdmins,
+    });
+  } catch (error: any) {
+    console.error('[Site Browser] Admin settings save failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Could not save browser settings.' });
+  }
+});
+
+app.delete('/api/admin/site-browser/code', async (req: Request, res: Response) => {
+  if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
+  try {
+    await setPersistentSettingDb(SITE_BROWSER_CODE_SETTING, null);
+    const previousVersion = Number(await getPersistentSettingDb<number>(SITE_BROWSER_CODE_VERSION_SETTING)) || 0;
+    await setPersistentSettingDb(SITE_BROWSER_CODE_VERSION_SETTING, previousVersion + 1);
+    const recipients = await getUidListSetting(SITE_BROWSER_CODE_RECIPIENTS_SETTING);
+    const users = await getUsersDb();
+    const adminUids = (Array.isArray(users) ? users : [])
+      .filter((user: any) => user?.role === 'admin' && isActiveChatAccount(user))
+      .map((user: any) => String(user.uid));
+    const allRecipients = [...new Set([...recipients, ...adminUids])];
+    const deliveries = await Promise.all(allRecipients.map(uid => sendYouSoundAiMessage(
+      uid,
+      '[BROWSER ACCESS CODE]\n\nThe YouSound in-site Brave Browser access code has been removed. The previous code no longer works.',
+      { replacePreviousCode: true, replacePreviousCodePrefix: '[BROWSER ACCESS CODE]' }
+    ).catch(() => false)));
+    const delivered = new Map<string, boolean>();
+    allRecipients.forEach((uid, index) => delivered.set(uid, Boolean(deliveries[index])));
+    return res.json({ success: true, notifiedRecipients: recipients.filter(uid => delivered.get(uid)).length, notifiedAdmins: adminUids.filter(uid => delivered.get(uid)).length });
+  } catch (error: any) {
+    console.error('[Site Browser] Code removal failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Could not remove the browser access code.' });
+  }
+});
+
+app.get('/api/admin/site-browser/history', async (req: Request, res: Response) => {
+  if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
+  try {
+    const saved = await getPersistentSettingDb<SiteBrowserSearchRecord[]>(SITE_BROWSER_HISTORY_SETTING);
+    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const allRecords = Array.isArray(saved) ? saved : [];
+    const retained = allRecords.filter(item => Date.parse(item.searchedAt) >= cutoff).slice(-1000);
+    if (retained.length !== allRecords.length) {
+      await compareAndSetPersistentSettingDb(SITE_BROWSER_HISTORY_SETTING, saved, retained).catch(() => false);
+    }
+    const records = retained.slice(-500).reverse();
+    return res.json({ success: true, records });
+  } catch (error: any) {
+    console.error('[Site Browser] History read failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Could not load browser search history.' });
+  }
+});
+
 type YouTubeVideoRecord = {
   videoId: string;
   title: string;
@@ -675,6 +983,24 @@ async function requireYouTubeMember(req: Request, res: Response): Promise<{ uid:
     return null;
   }
   return { uid: session.uid };
+}
+
+
+async function requireSiteBrowserMember(req: Request, res: Response): Promise<{ uid: string } | null> {
+  const member = await requireYouTubeMember(req, res);
+  if (!member) return null;
+  const codeHash = await getPersistentSettingDb<string>(SITE_BROWSER_CODE_SETTING);
+  if (!codeHash) {
+    res.status(403).json({ success: false, code: 'SITE_BROWSER_NOT_CONFIGURED', error: 'The in-site browser has not been configured by an administrator.' });
+    return null;
+  }
+  const currentVersion = Math.max(1, Number(await getPersistentSettingDb<number>(SITE_BROWSER_CODE_VERSION_SETTING)) || 1);
+  const grantedVersion = Number(await getPersistentSettingDb<number>(SITE_BROWSER_ACCESS_SETTING_PREFIX + member.uid)) || 0;
+  if (grantedVersion !== currentVersion) {
+    res.status(403).json({ success: false, code: 'SITE_BROWSER_REAUTH_REQUIRED', error: 'The browser access code changed. Enter the new code in the main song search field.' });
+    return null;
+  }
+  return member;
 }
 
 /**
@@ -8613,6 +8939,126 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
     }
     if (sender.role !== 'admin' && !thread.isAppealThread && !allowChatMessage(sender.uid)) {
       return res.status(429).json({ error: 'You are sending messages too quickly. Wait a moment and try again.' });
+    }
+
+    if (sender.role !== 'admin' && !thread.isAppealThread) {
+      const activeYoutubeHash = await getPersistentSettingDb<string>(YOUTUBE_MODE_CODE_SETTING);
+      let exposedYoutubeCode = false;
+      if (activeYoutubeHash) {
+        const candidates = [cleanContent];
+        const words = cleanContent.split(/\s+/).filter(Boolean);
+        if (words.length <= 24) {
+          candidates.push(...words);
+          candidates.push(...words.map(word => word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(Boolean));
+        }
+        for (const candidate of [...new Set(candidates)].slice(0, 25)) {
+          if (candidate.length > 256) continue;
+          try {
+            const match = await verifyPassword(candidate, activeYoutubeHash);
+            if (match.ok) { exposedYoutubeCode = true; break; }
+          } catch {
+            // A malformed or unavailable hash must not cause an ordinary message to be rejected.
+          }
+        }
+      }
+
+      if (exposedYoutubeCode) {
+        const lockReason = 'Automatically locked because the current YouTube activation code was posted in this conversation. An administrator must review it.';
+        await setChatThreadTerminatedDb(threadId, true, lockReason);
+        await addChatAIModerationFlag({
+          threadId: String(threadId),
+          senderId: sender.uid,
+          senderUsername: String(sender.username || 'User').slice(0, 40),
+          receiverId: String(receiverId || ''),
+          category: 'youtube-code-exposure',
+          severity: 'high',
+          reason: 'The sender posted the current YouTube activation code. The conversation was locked, the sender was removed from YouTube code-update recipients, and the code was rotated.',
+          excerpt: '[YouTube activation code withheld]',
+          lockedByAi: true,
+        });
+
+        let recipientAccessRevoked = true;
+        try {
+          await removeUidFromUidSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING, sender.uid);
+        } catch (error: any) {
+          recipientAccessRevoked = false;
+          console.error('[YouTube Code Security] Could not revoke the sender from code recipients:', error?.message || error);
+        }
+
+        let replacementCode = '';
+        let rotationSucceeded = false;
+        try {
+          replacementCode = randomBytes(10).toString('hex').toUpperCase();
+          const replacementHash = await hashPasswordSecure(replacementCode);
+          await setPersistentSettingDb(YOUTUBE_MODE_CODE_SETTING, replacementHash);
+          rotationSucceeded = true;
+        } catch (error: any) {
+          console.error('[YouTube Code Security] Code rotation failed:', error?.message || error);
+          // Fail closed: disable the exposed code if a replacement could not be committed.
+          await setPersistentSettingDb(YOUTUBE_MODE_CODE_SETTING, null).catch(() => undefined);
+        }
+
+        let users: any[] = [];
+        try {
+          const savedUsers = await getUsersDb();
+          users = Array.isArray(savedUsers) ? savedUsers : [];
+        } catch (error: any) {
+          console.error('[YouTube Code Security] Could not load administrator recipients:', error?.message || error);
+        }
+        const adminUids = users
+          .filter((user: any) => user?.role === 'admin' && isActiveChatAccount(user))
+          .map((user: any) => String(user.uid));
+        let remainingRecipients: string[] = [];
+        try {
+          remainingRecipients = (await getUidListSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING))
+            .filter(uid => uid !== sender.uid);
+        } catch (error: any) {
+          recipientAccessRevoked = false;
+          console.error('[YouTube Code Security] Could not load remaining recipients:', error?.message || error);
+        }
+        if (!recipientAccessRevoked) {
+          try {
+            // Fail closed where possible; otherwise keep the sender excluded from this rotation
+            // and make the unresolved revocation explicit to the administrator.
+            await setPersistentSettingDb(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING, remainingRecipients);
+            recipientAccessRevoked = true;
+          } catch (error: any) {
+            console.error('[YouTube Code Security] Recipient-list fallback failed:', error?.message || error);
+          }
+        }
+        const deliveryRecipients = [...new Set([...remainingRecipients, ...adminUids])].filter(uid => uid !== sender.uid);
+
+        if (rotationSucceeded) {
+          await Promise.all(deliveryRecipients.map(uid => sendYouSoundAiMessage(
+            uid,
+            '[YOUTUBE ACCESS CODE]\n\nThe YouSound YouTube Mode access code was automatically rotated after a security exposure.\n\n' + replacementCode + '\n\nEnter this code in the normal YouSound song search field. Keep it private.',
+            { replacePreviousCode: true, replacePreviousCodePrefix: '[YOUTUBE ACCESS CODE]' }
+          ).catch(error => {
+            console.warn('[YouTube Code Security] Replacement-code delivery failed:', error?.message || error);
+            return false;
+          })));
+        }
+
+        const alertText = '[SECURITY ALERT] A private conversation was automatically locked after @' +
+          String(sender.username || 'a member').slice(0, 40) +
+          ' posted the active YouTube activation code. ' +
+          (recipientAccessRevoked
+            ? 'Their YouTube code-update recipient access was revoked. '
+            : 'Automatic revocation of their YouTube code-update recipient access failed; remove that account from the recipient list before the next code distribution. ') +
+          (rotationSucceeded
+            ? 'The code was rotated and privately delivered to the remaining authorized recipients and active administrators.'
+            : 'Code rotation failed, so the exposed code was disabled. An administrator must set a replacement code.') +
+          '\n\nConversation ID: ' + String(threadId) +
+          '\nSender account ID: ' + String(sender.uid) +
+          '\nThe exposed code was withheld from the audit record.';
+        await Promise.all(adminUids.map(uid => sendYouSoundAiMessage(uid, alertText).catch(() => false)));
+
+        return res.status(409).json({
+          success: false,
+          code: 'YOUTUBE_CODE_EXPOSURE_LOCKED',
+          error: 'This conversation was locked because an access code was detected. An administrator has been alerted.',
+        });
+      }
     }
 
     let screening: 'checked' | 'flagged' | 'unavailable' | 'not-required' = 'not-required';
