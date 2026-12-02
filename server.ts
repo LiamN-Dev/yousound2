@@ -297,7 +297,6 @@ const SITE_BROWSER_CODE_SETTING = 'site_browser_activation_hash_v1';
 const SITE_BROWSER_CODE_VERSION_SETTING = 'site_browser_activation_version_v1';
 const SITE_BROWSER_CODE_RECIPIENTS_SETTING = 'site_browser_code_recipients_v1';
 const SITE_BROWSER_ACCESS_SETTING_PREFIX = 'site_browser_access_version_v1:';
-const SITE_BROWSER_CSE_SETTING = 'site_browser_programmable_search_id_v1';
 const SITE_BROWSER_HISTORY_SETTING = 'site_browser_search_history_v1';
 const EMERGENCY_SHUTDOWN_TRUSTED_SETTING = 'emergency_shutdown_trusted_uids_v1';
 const EMERGENCY_SHUTDOWN_CHALLENGE_PREFIX = 'emergency_shutdown_challenge_v1:';
@@ -593,7 +592,7 @@ app.get('/api/admin/youtube-mode/access-log', async (_req: Request, res: Respons
 });
 
 
-// ----------------- IN-SITE GOOGLE SEARCH BROWSER -----------------
+// ----------------- IN-SITE BRAVE SEARCH BROWSER -----------------
 type SiteBrowserSearchRecord = {
   uid: string;
   username: string;
@@ -626,8 +625,7 @@ app.post('/api/site-browser/activate', async (req: Request, res: Response) => {
     if (!check.ok) return res.json({ success: false });
     const version = Math.max(1, Number(await getPersistentSettingDb<number>(SITE_BROWSER_CODE_VERSION_SETTING)) || 1);
     await setPersistentSettingDb(SITE_BROWSER_ACCESS_SETTING_PREFIX + member.uid, version);
-    const cseId = String(await getPersistentSettingDb<string>(SITE_BROWSER_CSE_SETTING) || '');
-    return res.json({ success: true, configured: Boolean(cseId) });
+    return res.json({ success: true, configured: Boolean(String(process.env.BRAVE_SEARCH_API_KEY || '').trim()) });
   } catch (error: any) {
     console.error('[Site Browser] Activation failed:', error?.message || error);
     return res.status(500).json({ success: false, error: 'Browser activation is unavailable.' });
@@ -638,9 +636,15 @@ app.get('/api/site-browser/config', async (req: Request, res: Response) => {
   try {
     const member = await requireSiteBrowserMember(req, res);
     if (!member) return;
-    const cseId = String(await getPersistentSettingDb<string>(SITE_BROWSER_CSE_SETTING) || '').trim();
-    if (!cseId) return res.status(503).json({ success: false, error: 'An administrator still needs to configure the Google Programmable Search Engine ID.' });
-    return res.setHeader('Cache-Control', 'no-store, private').json({ success: true, cseId });
+    const apiKey = String(process.env.BRAVE_SEARCH_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        code: 'BRAVE_SEARCH_NOT_CONFIGURED',
+        error: 'Brave Search is not configured yet. An administrator must add BRAVE_SEARCH_API_KEY to the YouSound server environment.',
+      });
+    }
+    return res.setHeader('Cache-Control', 'no-store, private').json({ success: true, provider: 'Brave Search' });
   } catch (error: any) {
     console.error('[Site Browser] Configuration read failed:', error?.message || error);
     return res.status(500).json({ success: false, error: 'Could not load browser settings.' });
@@ -654,23 +658,96 @@ app.post('/api/site-browser/search', async (req: Request, res: Response) => {
     if (req.body?.consentAcknowledged !== true) {
       return res.status(400).json({ success: false, error: 'Acknowledge the search-history notice before searching.' });
     }
+
     const query = typeof req.body?.query === 'string' ? req.body.query.trim().slice(0, 300) : '';
     if (!query) return res.status(400).json({ success: false, error: 'Enter a search term.' });
-    const account = await getUserByUid(member.uid);
-    await recordSiteBrowserSearch(member.uid, String(account?.username || 'Unknown account'), query);
-    return res.json({ success: true });
+    if (query.split(/\s+/).filter(Boolean).length > 50) {
+      return res.status(400).json({ success: false, error: 'Search terms must be 50 words or fewer.' });
+    }
+    const requestedOffset = Number(req.body?.offset);
+    const offset = Number.isInteger(requestedOffset) ? Math.min(9, Math.max(0, requestedOffset)) : 0;
+    const apiKey = String(process.env.BRAVE_SEARCH_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(503).json({ success: false, code: 'BRAVE_SEARCH_NOT_CONFIGURED', error: 'Brave Search is not configured. Ask an administrator to add BRAVE_SEARCH_API_KEY on the server.' });
+    }
+
+    const braveUrl = new URL('https://api.search.brave.com/res/v1/web/search');
+    braveUrl.searchParams.set('q', query);
+    braveUrl.searchParams.set('count', '20');
+    braveUrl.searchParams.set('offset', String(offset));
+    braveUrl.searchParams.set('country', 'US');
+    braveUrl.searchParams.set('search_lang', 'en');
+    braveUrl.searchParams.set('safesearch', 'strict');
+    braveUrl.searchParams.set('text_decorations', 'false');
+
+    const upstream = await fetch(braveUrl.toString(), {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'X-Subscription-Token': apiKey,
+      },
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!upstream.ok) {
+      const upstreamText = await upstream.text().catch(() => '');
+      console.error('[Site Browser] Brave Search request failed:', upstream.status, upstreamText.slice(0, 500));
+      if ([401, 403, 422].includes(upstream.status)) {
+        return res.status(502).json({ success: false, error: 'Brave Search rejected the server API key. Check BRAVE_SEARCH_API_KEY and the active Brave Search plan.' });
+      }
+      if (upstream.status === 429) {
+        return res.status(429).json({ success: false, error: 'Brave Search rate limit reached. Wait a moment and try again.' });
+      }
+      return res.status(502).json({ success: false, error: 'Brave Search is temporarily unavailable. Try again shortly.' });
+    }
+
+    const payload: any = await upstream.json();
+    const rawResults = Array.isArray(payload?.web?.results) ? payload.web.results : [];
+    const results = rawResults.slice(0, 20).map((item: any) => {
+      let safeUrl = '';
+      try {
+        const parsed = new URL(String(item?.url || ''));
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safeUrl = parsed.toString();
+      } catch {
+        safeUrl = '';
+      }
+      return {
+        title: String(item?.title || '').slice(0, 500),
+        url: safeUrl,
+        description: String(item?.description || '').slice(0, 1600),
+        age: String(item?.age || '').slice(0, 80),
+        hostname: String(item?.meta_url?.hostname || '').slice(0, 180),
+      };
+    }).filter((item: any) => item.title && item.url);
+
+    // Only log the initial search after Brave has returned a successful result.
+    if (offset === 0) {
+      const account = await getUserByUid(member.uid);
+      await recordSiteBrowserSearch(member.uid, String(account?.username || 'Unknown account'), query);
+    }
+
+    return res.setHeader('Cache-Control', 'no-store, private').json({
+      success: true,
+      provider: 'Brave Search',
+      query,
+      results,
+      offset,
+      moreResultsAvailable: payload?.query?.more_results_available === true,
+    });
   } catch (error: any) {
-    console.error('[Site Browser] Search-history write failed:', error?.message || error);
-    return res.status(500).json({ success: false, error: 'The search was not recorded, so it was not submitted.' });
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      return res.status(504).json({ success: false, error: 'Brave Search took too long to respond. Try again.' });
+    }
+    console.error('[Site Browser] Brave Search failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'The search could not be completed.' });
   }
 });
 
 app.get('/api/admin/site-browser/settings', async (req: Request, res: Response) => {
   if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
   try {
-    const [codeHash, cseId, recipients, users] = await Promise.all([
+    const [codeHash, recipients, users] = await Promise.all([
       getPersistentSettingDb<string>(SITE_BROWSER_CODE_SETTING),
-      getPersistentSettingDb<string>(SITE_BROWSER_CSE_SETTING),
       getUidListSetting(SITE_BROWSER_CODE_RECIPIENTS_SETTING),
       getUsersDb(),
     ]);
@@ -678,7 +755,13 @@ app.get('/api/admin/site-browser/settings', async (req: Request, res: Response) 
       .filter((user: any) => user?.role !== 'admin' && isActiveChatAccount(user))
       .map((user: any) => ({ id: String(user.uid), username: String(user.username || 'User') }))
       .sort((a, b) => a.username.localeCompare(b.username));
-    return res.json({ success: true, configured: Boolean(codeHash), cseId: String(cseId || ''), recipientUids: recipients, eligibleUsers });
+    return res.json({
+      success: true,
+      configured: Boolean(codeHash),
+      braveConfigured: Boolean(String(process.env.BRAVE_SEARCH_API_KEY || '').trim()),
+      recipientUids: recipients,
+      eligibleUsers,
+    });
   } catch (error: any) {
     console.error('[Site Browser] Admin settings read failed:', error?.message || error);
     return res.status(500).json({ success: false, error: 'Could not load browser settings.' });
@@ -688,10 +771,6 @@ app.get('/api/admin/site-browser/settings', async (req: Request, res: Response) 
 app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) => {
   if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
   try {
-    const cseId = typeof req.body?.cseId === 'string' ? req.body.cseId.trim() : '';
-    if (cseId.length > 180 || (cseId && !/^[A-Za-z0-9:_-]+$/.test(cseId))) {
-      return res.status(400).json({ success: false, error: 'The Google Programmable Search Engine ID has an invalid format.' });
-    }
     const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
     if (code.length > 256) return res.status(400).json({ success: false, error: 'Browser code must be 256 characters or fewer.' });
     const requestedRecipients: unknown[] = Array.isArray(req.body?.recipientUids) ? req.body.recipientUids : [];
@@ -705,10 +784,7 @@ app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) 
     const invalid = recipients.filter(uid => !isActiveChatAccount(usersByUid.get(uid)) || (usersByUid.get(uid) as any)?.role === 'admin');
     if (invalid.length) return res.status(409).json({ success: false, error: 'One or more selected recipients are no longer active verified member accounts. Refresh and try again.' });
 
-    await Promise.all([
-      setPersistentSettingDb(SITE_BROWSER_CSE_SETTING, cseId),
-      setPersistentSettingDb(SITE_BROWSER_CODE_RECIPIENTS_SETTING, recipients),
-    ]);
+    await setPersistentSettingDb(SITE_BROWSER_CODE_RECIPIENTS_SETTING, recipients);
 
     let notifiedRecipients = 0;
     let notifiedAdmins = 0;
@@ -734,8 +810,8 @@ app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) 
       const deliveries = await Promise.all(allRecipients.map(uid => sendYouSoundAiMessage(
         uid,
         adminSet.has(uid)
-          ? '[BROWSER ACCESS CODE]\n\nAdministrator copy: the YouSound in-site Google Browser access code was changed.\n\n' + code + '\n\nKeep this code private. Enter it in the main YouSound song search field.'
-          : '[BROWSER ACCESS CODE]\n\nThe YouSound in-site Google Browser access code has changed:\n\n' + code + '\n\nEnter it in the main YouSound song search field, then acknowledge the search-history notice. Keep it private.',
+          ? '[BROWSER ACCESS CODE]\n\nAdministrator copy: the YouSound in-site Brave Browser access code was changed.\n\n' + code + '\n\nKeep this code private. Enter it in the main YouSound song search field.'
+          : '[BROWSER ACCESS CODE]\n\nThe YouSound in-site Brave Browser access code has changed:\n\n' + code + '\n\nEnter it in the main YouSound song search field, then acknowledge the search-history notice. Keep it private.',
         { replacePreviousCode: true, replacePreviousCodePrefix: '[BROWSER ACCESS CODE]' }
       ).catch(error => {
         console.warn('[Site Browser] Code delivery failed:', error?.message || error);
@@ -746,7 +822,15 @@ app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) 
       notifiedRecipients = recipients.filter(uid => delivered.get(uid)).length;
       notifiedAdmins = adminUids.filter(uid => delivered.get(uid)).length;
     }
-    return res.json({ success: true, configured: Boolean(code || await getPersistentSettingDb<string>(SITE_BROWSER_CODE_SETTING)), codeChanged, notifiedRecipients, selectedRecipients: recipients.length, notifiedAdmins });
+    return res.json({
+      success: true,
+      configured: Boolean(code || await getPersistentSettingDb<string>(SITE_BROWSER_CODE_SETTING)),
+      braveConfigured: Boolean(String(process.env.BRAVE_SEARCH_API_KEY || '').trim()),
+      codeChanged,
+      notifiedRecipients,
+      selectedRecipients: recipients.length,
+      notifiedAdmins,
+    });
   } catch (error: any) {
     console.error('[Site Browser] Admin settings save failed:', error?.message || error);
     return res.status(500).json({ success: false, error: 'Could not save browser settings.' });
@@ -767,7 +851,7 @@ app.delete('/api/admin/site-browser/code', async (req: Request, res: Response) =
     const allRecipients = [...new Set([...recipients, ...adminUids])];
     const deliveries = await Promise.all(allRecipients.map(uid => sendYouSoundAiMessage(
       uid,
-      '[BROWSER ACCESS CODE]\n\nThe YouSound in-site Google Browser access code has been removed. The previous code no longer works.',
+      '[BROWSER ACCESS CODE]\n\nThe YouSound in-site Brave Browser access code has been removed. The previous code no longer works.',
       { replacePreviousCode: true, replacePreviousCodePrefix: '[BROWSER ACCESS CODE]' }
     ).catch(() => false)));
     const delivered = new Map<string, boolean>();
