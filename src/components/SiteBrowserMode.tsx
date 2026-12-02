@@ -2,19 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ExternalLink, Globe, Lock, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 
 type SearchElement = { execute: (query: string) => void; clearAllResults?: () => void };
-declare global {
-  interface Window {
-    google?: {
-      search?: {
-        cse?: {
-          element?: {
-            getElement: (name: string) => SearchElement | null;
-          };
-        };
-      };
-    };
-  }
-}
 
 export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [cseId, setCseId] = useState('');
@@ -46,7 +33,7 @@ export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) 
     if (!cseId) return;
     const onReady = () => setScriptReady(true);
     const existing = document.querySelector<HTMLScriptElement>('script[data-yousound-cse="true"]');
-    if (window.google?.search?.cse?.element?.getElement('siteBrowserSearch')) {
+    if ((window as any).google?.search?.cse?.element?.getElement('siteBrowserSearch')) {
       setScriptReady(true);
       return;
     }
@@ -77,7 +64,7 @@ export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) 
       });
       const logData = await logged.json().catch(() => ({}));
       if (!logged.ok || !logData.success) throw new Error(logData.error || 'The search was not recorded, so it was not submitted.');
-      const searchElement = window.google?.search?.cse?.element?.getElement('siteBrowserSearch');
+      const searchElement = (window as any).google?.search?.cse?.element?.getElement('siteBrowserSearch') as SearchElement | null;
       if (!searchElement) throw new Error('Google Search is still loading. Refresh the browser and try again.');
       setPageUrl('');
       setPageTitle('');
@@ -91,11 +78,9 @@ export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) 
     try {
       const parsed = new URL(url);
       if (!['http:', 'https:'].includes(parsed.protocol)) return;
-      setPageHistory(current => {
-        const next = [...current.slice(0, historyIndex + 1), parsed.toString()];
-        setHistoryIndex(next.length - 1);
-        return next;
-      });
+      const nextHistory = [...pageHistory.slice(0, historyIndex + 1), parsed.toString()];
+      setPageHistory(nextHistory);
+      setHistoryIndex(nextHistory.length - 1);
       setPageUrl(parsed.toString());
       setPageTitle(parsed.hostname);
     } catch {
