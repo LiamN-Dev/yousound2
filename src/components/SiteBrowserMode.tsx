@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ExternalLink, Globe, Lock, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 
 type SearchElement = { execute: (query: string) => void; clearAllResults?: () => void };
 
 export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const searchElementName = useId().replace(/:/g, '');
   const [cseId, setCseId] = useState('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -31,10 +32,20 @@ export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) 
 
   useEffect(() => {
     if (!cseId) return;
-    const onReady = () => setScriptReady(true);
+    const onReady = () => {
+      const api = (window as any).google?.search?.cse?.element;
+      if (!api) {
+        setError('Google Search loaded without creating a search element. Check the Search Engine ID.');
+        return;
+      }
+      if (!api.getElement(searchElementName) && resultsRef.current) api.go(resultsRef.current);
+      setScriptReady(Boolean(api.getElement(searchElementName)));
+    };
     const existing = document.querySelector<HTMLScriptElement>('script[data-yousound-cse="true"]');
-    if ((window as any).google?.search?.cse?.element?.getElement('siteBrowserSearch')) {
-      setScriptReady(true);
+    const currentApi = (window as any).google?.search?.cse?.element;
+    if (currentApi) {
+      if (!currentApi.getElement(searchElementName) && resultsRef.current) currentApi.go(resultsRef.current);
+      setScriptReady(Boolean(currentApi.getElement(searchElementName)));
       return;
     }
     if (existing) {
@@ -48,7 +59,7 @@ export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) 
     script.onload = onReady;
     script.onerror = () => setError('Google Search could not load. Check the Programmable Search Engine ID in Admin.');
     document.head.appendChild(script);
-  }, [cseId]);
+  }, [cseId, searchElementName]);
 
   const submitSearch = useCallback(async (event?: React.FormEvent) => {
     event?.preventDefault();
@@ -64,7 +75,7 @@ export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) 
       });
       const logData = await logged.json().catch(() => ({}));
       if (!logged.ok || !logData.success) throw new Error(logData.error || 'The search was not recorded, so it was not submitted.');
-      const searchElement = (window as any).google?.search?.cse?.element?.getElement('siteBrowserSearch') as SearchElement | null;
+      const searchElement = (window as any).google?.search?.cse?.element?.getElement(searchElementName) as SearchElement | null;
       if (!searchElement) throw new Error('Google Search is still loading. Refresh the browser and try again.');
       setPageUrl('');
       setPageTitle('');
@@ -169,7 +180,7 @@ export const SiteBrowserMode: React.FC<{ onClose: () => void }> = ({ onClose }) 
             ) : !scriptReady ? (
               <div className="mx-auto mt-12 max-w-lg text-center text-sm text-slate-500">Loading Google Search…</div>
             ) : null}
-            <div ref={resultsRef} className="gcse-searchresults-only" data-gname="siteBrowserSearch"></div>
+            <div ref={resultsRef} className="gcse-searchresults-only" data-gname={searchElementName} data-safeSearch="active"></div>
           </div>
         )}
 

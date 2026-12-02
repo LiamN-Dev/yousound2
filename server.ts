@@ -716,10 +716,14 @@ app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) 
     if (code) {
       const nextHash = await hashPasswordSecure(code);
       const previousVersion = Number(await getPersistentSettingDb<number>(SITE_BROWSER_CODE_VERSION_SETTING)) || 0;
-      await Promise.all([
-        setPersistentSettingDb(SITE_BROWSER_CODE_SETTING, nextHash),
-        setPersistentSettingDb(SITE_BROWSER_CODE_VERSION_SETTING, previousVersion + 1),
-      ]);
+      await setPersistentSettingDb(SITE_BROWSER_CODE_SETTING, nextHash);
+      try {
+        await setPersistentSettingDb(SITE_BROWSER_CODE_VERSION_SETTING, previousVersion + 1);
+      } catch (versionError) {
+        // Do not leave the new password active with an old access version.
+        await setPersistentSettingDb(SITE_BROWSER_CODE_SETTING, null).catch(() => undefined);
+        throw versionError;
+      }
       codeChanged = true;
 
       const adminUids = (Array.isArray(users) ? users : [])
@@ -779,7 +783,13 @@ app.get('/api/admin/site-browser/history', async (req: Request, res: Response) =
   if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
   try {
     const saved = await getPersistentSettingDb<SiteBrowserSearchRecord[]>(SITE_BROWSER_HISTORY_SETTING);
-    const records = Array.isArray(saved) ? saved.slice(-500).reverse() : [];
+    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    const allRecords = Array.isArray(saved) ? saved : [];
+    const retained = allRecords.filter(item => Date.parse(item.searchedAt) >= cutoff).slice(-1000);
+    if (retained.length !== allRecords.length) {
+      await compareAndSetPersistentSettingDb(SITE_BROWSER_HISTORY_SETTING, saved, retained).catch(() => false);
+    }
+    const records = retained.slice(-500).reverse();
     return res.json({ success: true, records });
   } catch (error: any) {
     console.error('[Site Browser] History read failed:', error?.message || error);
@@ -8883,9 +8893,11 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
           lockedByAi: true,
         });
 
+        let recipientAccessRevoked = true;
         try {
           await removeUidFromUidSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING, sender.uid);
         } catch (error: any) {
+          recipientAccessRevoked = false;
           console.error('[YouTube Code Security] Could not revoke the sender from code recipients:', error?.message || error);
         }
 
@@ -8902,13 +8914,35 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
           await setPersistentSettingDb(YOUTUBE_MODE_CODE_SETTING, null).catch(() => undefined);
         }
 
-        const users = await getUsersDb();
-        const adminUids = (Array.isArray(users) ? users : [])
+        let users: any[] = [];
+        try {
+          const savedUsers = await getUsersDb();
+          users = Array.isArray(savedUsers) ? savedUsers : [];
+        } catch (error: any) {
+          console.error('[YouTube Code Security] Could not load administrator recipients:', error?.message || error);
+        }
+        const adminUids = users
           .filter((user: any) => user?.role === 'admin' && isActiveChatAccount(user))
           .map((user: any) => String(user.uid));
-        const remainingRecipients = (await getUidListSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING))
-          .filter(uid => uid !== sender.uid);
-        const deliveryRecipients = [...new Set([...remainingRecipients, ...adminUids])];
+        let remainingRecipients: string[] = [];
+        try {
+          remainingRecipients = (await getUidListSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING))
+            .filter(uid => uid !== sender.uid);
+        } catch (error: any) {
+          recipientAccessRevoked = false;
+          console.error('[YouTube Code Security] Could not load remaining recipients:', error?.message || error);
+        }
+        if (!recipientAccessRevoked) {
+          try {
+            // Fail closed where possible; otherwise keep the sender excluded from this rotation
+            // and make the unresolved revocation explicit to the administrator.
+            await setPersistentSettingDb(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING, remainingRecipients);
+            recipientAccessRevoked = true;
+          } catch (error: any) {
+            console.error('[YouTube Code Security] Recipient-list fallback failed:', error?.message || error);
+          }
+        }
+        const deliveryRecipients = [...new Set([...remainingRecipients, ...adminUids])].filter(uid => uid !== sender.uid);
 
         if (rotationSucceeded) {
           await Promise.all(deliveryRecipients.map(uid => sendYouSoundAiMessage(
@@ -8923,7 +8957,10 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
 
         const alertText = '[SECURITY ALERT] A private conversation was automatically locked after @' +
           String(sender.username || 'a member').slice(0, 40) +
-          ' posted the active YouTube activation code. Their YouTube code-update recipient access was revoked. ' +
+          ' posted the active YouTube activation code. ' +
+          (recipientAccessRevoked
+            ? 'Their YouTube code-update recipient access was revoked. '
+            : 'Automatic revocation of their YouTube code-update recipient access failed; remove that account from the recipient list before the next code distribution. ') +
           (rotationSucceeded
             ? 'The code was rotated and privately delivered to the remaining authorized recipients and active administrators.'
             : 'Code rotation failed, so the exposed code was disabled. An administrator must set a replacement code.') +
