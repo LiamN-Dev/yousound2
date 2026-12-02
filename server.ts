@@ -730,8 +730,8 @@ app.put('/api/admin/site-browser/settings', async (req: Request, res: Response) 
       const deliveries = await Promise.all(allRecipients.map(uid => sendYouSoundAiMessage(
         uid,
         adminSet.has(uid)
-          ? '[BROWSER ACCESS CODE]\\n\\nAdministrator copy: the YouSound in-site Google Browser access code was changed.\\n\\n' + code + '\\n\\nKeep this code private. Enter it in the main YouSound song search field.'
-          : '[BROWSER ACCESS CODE]\\n\\nThe YouSound in-site Google Browser access code has changed:\\n\\n' + code + '\\n\\nEnter it in the main YouSound song search field, then acknowledge the search-history notice. Keep it private.',
+          ? '[BROWSER ACCESS CODE]\n\nAdministrator copy: the YouSound in-site Google Browser access code was changed.\n\n' + code + '\n\nKeep this code private. Enter it in the main YouSound song search field.'
+          : '[BROWSER ACCESS CODE]\n\nThe YouSound in-site Google Browser access code has changed:\n\n' + code + '\n\nEnter it in the main YouSound song search field, then acknowledge the search-history notice. Keep it private.',
         { replacePreviousCode: true, replacePreviousCodePrefix: '[BROWSER ACCESS CODE]' }
       ).catch(error => {
         console.warn('[Site Browser] Code delivery failed:', error?.message || error);
@@ -763,7 +763,7 @@ app.delete('/api/admin/site-browser/code', async (req: Request, res: Response) =
     const allRecipients = [...new Set([...recipients, ...adminUids])];
     const deliveries = await Promise.all(allRecipients.map(uid => sendYouSoundAiMessage(
       uid,
-      '[BROWSER ACCESS CODE]\\n\\nThe YouSound in-site Google Browser access code has been removed. The previous code no longer works.',
+      '[BROWSER ACCESS CODE]\n\nThe YouSound in-site Google Browser access code has been removed. The previous code no longer works.',
       { replacePreviousCode: true, replacePreviousCodePrefix: '[BROWSER ACCESS CODE]' }
     ).catch(() => false)));
     const delivered = new Map<string, boolean>();
