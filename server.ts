@@ -378,9 +378,11 @@ app.post('/api/admin/chat/send-as', async (req: Request, res: Response) => {
     if (senderName === 'Appeal Bot' && !recipient.isLocked && !recipient.isSuspended) {
       return res.status(409).json({ success: false, error: 'Appeal Bot is reserved for locked or suspended accounts.' });
     }
-    const thread: any = await createOrForceChatThreadDb(
-      recipient.uid, String(recipient.username || 'User'), YOUSOUND_AI_ID, YOUSOUND_AI_NAME, false
-    );
+    const thread: any = senderName === 'Appeal Bot'
+      ? await createOrGetAppealThreadDb(recipient.uid, String(recipient.username || 'User'))
+      : await createOrForceChatThreadDb(
+          recipient.uid, String(recipient.username || 'User'), YOUSOUND_AI_ID, YOUSOUND_AI_NAME, false
+        );
     if (!thread?.id) return res.status(500).json({ success: false, error: 'Could not open the member conversation.' });
     const message = await createChatMessageDb({
       id: 'msg_' + Date.now() + '_' + randomBytes(4).toString('hex'),
