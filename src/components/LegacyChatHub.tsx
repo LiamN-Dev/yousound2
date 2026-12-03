@@ -1415,7 +1415,7 @@ export const LegacyChatHub: React.FC = () => {
                               <span>{isMe ? 'You' : m.senderUsername}</span>
                               <span>·</span>
                               <span>{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                              {(isMe || isAdmin) && (
+                              {isAdmin && (
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteMessage(m.id)}

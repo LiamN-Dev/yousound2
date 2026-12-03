@@ -16,7 +16,7 @@ import { AdminMediaIdManager } from './AdminMediaIdManager';
 import { AdminBetaAccess } from './AdminBetaAccess';
 import { AdminAIKnowledge } from './AdminAIKnowledge';
 import { AdminAIStudio } from './AdminAIStudio';
-import { SiteBrowserAdmin } from './SiteBrowserAdmin';
+import { AdminDirectMessageComposer } from './AdminDirectMessageComposer';
 import {
   Shield,
   Hash,
@@ -104,7 +104,7 @@ export const AdminPanel: React.FC = () => {
   const { allSongs, adminAllSongs, deleteSong, updateSong, playSong, clearAllSongs, autoTagRules } = useAudio();
 
   const [adminTab, setAdminTab] = useState<
-    'songs' | 'mediaids' | 'autotags' | 'requests' | 'feedback' | 'banner' | 'approvals' | 'users' | 'betas' | 'aiknowledge' | 'adminai' | 'maintenance' | 'popups' | 'database' | 'youtube' | 'browser'
+    'songs' | 'mediaids' | 'autotags' | 'requests' | 'feedback' | 'banner' | 'approvals' | 'users' | 'betas' | 'aiknowledge' | 'adminai' | 'maintenance' | 'popups' | 'database' | 'youtube' | 'botmessages'
   >('songs');
 
   // Edit Song Modal State
@@ -738,18 +738,18 @@ export const AdminPanel: React.FC = () => {
           </button>
           <span className="basis-full mt-2 border-t border-white/5 px-2 pt-3 text-[9px] font-black uppercase tracking-[.2em] text-slate-400">System</span>
           <button
+            onClick={() => setAdminTab('botmessages')}
+            className={'flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ' + (adminTab === 'botmessages' ? 'bg-cyan-600 text-white' : 'text-cyan-300 hover:text-white hover:bg-cyan-500/10')}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            Direct Messages
+          </button>
+          <button
             onClick={() => setAdminTab('youtube')}
             className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ${adminTab === 'youtube' ? 'bg-red-600 text-white shadow-md shadow-red-500/20' : 'text-red-300 hover:text-white hover:bg-red-500/10'}`}
           >
             <span className="text-sm">▶</span>
             YouTube Access
-          </button>
-          <button
-            onClick={() => setAdminTab('browser')}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ${adminTab === 'browser' ? 'bg-cyan-600 text-white shadow-md shadow-cyan-500/20' : 'text-cyan-300 hover:text-white hover:bg-cyan-500/10'}`}
-          >
-            <span className="text-sm">🌐</span>
-            Brave Browser
           </button>
           <button
             onClick={() => setAdminTab('database')}
@@ -768,6 +768,7 @@ export const AdminPanel: React.FC = () => {
       <AdminDatabaseWarning />
 
       {adminTab === 'adminai' && <AdminAIStudio />}
+      {adminTab === 'botmessages' && <AdminDirectMessageComposer users={allUsers} />}
 
       {adminTab === 'mediaids' && (
         <AdminMediaIdManager
@@ -2025,7 +2026,6 @@ export const AdminPanel: React.FC = () => {
       )}
 
       {adminTab === 'youtube' && <YouTubeAccessSettings users={allUsers} />}
-      {adminTab === 'browser' && <SiteBrowserAdmin />}
 
       {/* Denial Feedback Modal for Song Requests */}
       {decliningSongReq && (
