@@ -780,7 +780,7 @@ app.get('/api/youtube-mode/events', async (req: Request, res: Response) => {
       } catch (error: any) {
         console.warn('[YouTube Safety] Live moderation sync check failed:', error?.message || error);
       }
-    }, 1500);
+    }, 750);
     req.on('close', () => {
       closed = true;
       clearInterval(heartbeat);
