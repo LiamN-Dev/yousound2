@@ -41,6 +41,7 @@ export const ChatHub: React.FC = () => {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [allModerationMessages, setAllModerationMessages] = useState<ChatMessage[]>([]);
+  const [messageFeedSearch, setMessageFeedSearch] = useState('');
   const [pairingBlocks, setPairingBlocks] = useState<ChatPairingBlock[]>([]);
   const [moderationFlags, setModerationFlags] = useState<ChatSafetyFlag[]>([]);
   const [moderationError, setModerationError] = useState('');
@@ -99,6 +100,11 @@ export const ChatHub: React.FC = () => {
     const lastRead = Number(localStorage.getItem(`yousong_thread_read_${currentUser.id}_${th.id}`) || '0');
     return new Date(th.lastMessageAt).getTime() > lastRead;
   };
+
+  const filteredModerationMessages = allModerationMessages.filter(msg => {
+    const query = messageFeedSearch.trim().toLowerCase();
+    return !query || [msg.senderUsername, msg.senderId, msg.content, msg.threadId].some(value => String(value || '').toLowerCase().includes(query));
+  }).slice().sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   // Load chat data
   const loadChatData = useCallback(async () => {
@@ -851,13 +857,18 @@ export const ChatHub: React.FC = () => {
           {/* 2. LIVE MASTER FEED */}
           {adminSubTab === 'live-feed' && (
             <div className="liquid-glass-surface rounded-3xl p-6 sm:p-7 border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">
-                  Live Oversight Master Feed
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Real-time master stream of all user-to-user messages sent across YouSong.
-                </p>
+              <div className="space-y-3">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">Live Oversight Master Feed</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Search recent messages by sender, content, or conversation ID, then inspect the full thread.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-[220px] flex-1">
+                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input value={messageFeedSearch} onChange={event => setMessageFeedSearch(event.target.value)} placeholder="Search sender, message, or thread ID…" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-white/10 dark:bg-slate-950 dark:text-white" />
+                  </div>
+                  <span className="text-[10px] text-slate-500">{filteredModerationMessages.length} of {allModerationMessages.length} messages</span>
+                </div>
               </div>
 
               {allModerationMessages.length === 0 ? (
@@ -867,7 +878,7 @@ export const ChatHub: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2">
-                  {allModerationMessages.map((msg) => (
+                  {filteredModerationMessages.map((msg) => (
                     <div
                       key={msg.id}
                       className="p-3.5 rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/5 flex items-start justify-between gap-4 hover:border-blue-500/30 transition-colors"
