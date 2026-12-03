@@ -169,7 +169,7 @@ export const YouTubeSafetyReview: React.FC = () => {
         </div>
       </div>
       <div className="border-b border-white/10 bg-cyan-950/20 px-5 py-3 text-[11px] leading-5 text-cyan-100/80">
-        AI automatically blocks high-risk video metadata at 80% confidence or higher. The first distinct blocked video in a Monday–Sunday week warns the member; a second distinct violation locks the account and sends an administrator alert. Unsafe searches are blocked but do not count as watched-video violations. AI checks public titles, channel details, descriptions, tags, and search text—not video/audio content. Truly ambiguous or unavailable results remain in review.
+        AI automatically blocks high-risk video metadata at 80% confidence or higher. The first distinct blocked video in a Monday–Sunday week warns the member; a fifth distinct violation locks the account and sends an administrator alert. Unsafe searches are blocked but do not count as watched-video violations. AI checks public titles, channel details, descriptions, tags, and search text—not video/audio content. Truly ambiguous or unavailable results remain in review.
       </div>
       <div className="space-y-3 border-b border-white/10 px-5 py-4">
         <label className="relative block">
