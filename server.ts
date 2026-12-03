@@ -328,7 +328,7 @@ function isActiveChatAccount(user: any): boolean {
 async function sendYouSoundAiMessage(
   uid: string,
   content: string,
-  options: { replacePreviousCode?: boolean; replacePreviousCodePrefix?: string } = {}
+  options: { replacePreviousCode?: boolean; replacePreviousCodePrefix?: string; senderName?: string } = {}
 ): Promise<boolean> {
   const recipient = await getUserByUid(uid);
   if (!isActiveChatAccount(recipient)) return false;
@@ -357,7 +357,7 @@ async function sendYouSoundAiMessage(
     id: 'msg_' + Date.now() + '_' + randomBytes(4).toString('hex'),
     threadId,
     senderId: YOUSOUND_AI_ID,
-    senderUsername: YOUSOUND_AI_NAME,
+    senderUsername: options.senderName || YOUSOUND_AI_NAME,
     receiverId: recipient.uid,
     content: content.slice(0, 1900),
   });
@@ -396,6 +396,21 @@ app.post('/api/admin/chat/send-as', async (req: Request, res: Response) => {
     return res.status(500).json({ success: false, error: 'Could not send the administrator message.' });
   }
 });
+
+async function notifyAdminsOfChatSafety(input: { sender: any; threadId: string; content: string; reason: string; severity: string }): Promise<void> {
+  try {
+    const users = await getUsersDb();
+    const admins = (Array.isArray(users) ? users : []).filter((user: any) => user?.role === 'admin' && isActiveChatAccount(user));
+    const alert = '[CHAT SAFETY ALERT] ' + input.severity.toUpperCase() +
+      '\\nMember: @' + String(input.sender?.username || 'Unknown').slice(0, 60) +
+      '\\nReason: ' + String(input.reason || 'Safety review required').slice(0, 1200) +
+      '\\nConversation ID: ' + input.threadId +
+      '\\nFull submitted message (visible to administrators only):\\n' + String(input.content || '').slice(0, 1900);
+    await Promise.all(admins.map((admin: any) => sendYouSoundAiMessage(String(admin.uid), alert, { senderName: 'Alert Bot' }).catch(() => false)));
+  } catch (error: any) {
+    console.error('[Chat Safety] Administrator alert delivery failed:', error?.message || error);
+  }
+}
 
 async function isEmergencyShutdownTrusted(uid: string): Promise<boolean> {
   const trusted = await getUidListSetting(EMERGENCY_SHUTDOWN_TRUSTED_SETTING);
@@ -8815,6 +8830,7 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
           lockedByAi: true,
         });
         await setChatThreadTerminatedDb(threadId, true, 'Automatically locked after AI safety screening. Reason: ' + String(review.reason || review.category || 'safety concern').slice(0, 1500) + '. An administrator will review it.');
+        await notifyAdminsOfChatSafety({ sender, threadId: String(threadId), content: cleanContent, reason: review.reason, severity });
         return res.status(409).json({
           success: false,
           code: 'CHAT_MESSAGE_HELD_FOR_SAFETY',
@@ -8850,8 +8866,9 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
           category: review.category,
           severity,
           reason: review.reason,
-          excerpt: cleanContent.slice(0, 240),
+          excerpt: cleanContent.slice(0, 2000),
         });
+        await notifyAdminsOfChatSafety({ sender, threadId: String(threadId), content: cleanContent, reason: review.reason, severity });
         screening = 'flagged';
       } else if (review.decision === 'unavailable') {
         const flags = await getChatAIModerationFlags();
