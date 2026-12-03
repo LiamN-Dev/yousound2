@@ -1029,7 +1029,7 @@ async function addYouTubeVideoBlocks(videoIds: string[]): Promise<void> {
 async function autoLockYouTubeAccount(uid: string, reason: string): Promise<void> {
   const user = await getUserByUid(uid);
   if (!user || user.role === 'admin') return;
-  await updateUserDb(uid, { isLocked: true, accountLockReason: reason.slice(0, 240) });
+  await updateUserDb(uid, { isLocked: true, accountLockReason: reason.slice(0, 2000) });
 }
 
 const YOUTUBE_MODE_WEEKLY_VIOLATIONS_SETTING = 'youtube_mode_weekly_violations_v1';
@@ -2603,7 +2603,7 @@ app.patch('/api/users/:uid', async (req: Request, res: Response) => {
     if (typeof isLocked === 'boolean') {
       const target=await getUserByUid(uid);if(!target)return res.status(404).json({success:false,error:'User not found.'});
       if(target.role==='admin'&&isLocked)return res.status(400).json({success:false,error:'Admin accounts cannot be locked with member codes.'});updates.isLocked=isLocked;
-      if (typeof accountLockReason === 'string') updates.accountLockReason = accountLockReason.slice(0, 240);
+      if (typeof accountLockReason === 'string') updates.accountLockReason = accountLockReason.slice(0, 2000);
     }
     if (typeof periodicTableOnly === 'boolean') {
       const target = await getUserByUid(uid);
@@ -2695,7 +2695,7 @@ app.post('/api/admin/users/:uid/site-ban', async (req: Request, res: Response) =
       return res.status(400).json({ success: false, error: 'A boolean banned value is required.' });
     }
     const banned = req.body.banned;
-    const reason = String(req.body?.reason || '').trim().slice(0, 240);
+    const reason = String(req.body?.reason || '').trim().slice(0, 2000);
     const updated = await updateUserDb(target.uid, {
       isSuspended: banned,
       suspendedReason: banned ? (reason || 'Banned from YouSong by an administrator.') : '',
@@ -2728,7 +2728,7 @@ app.post('/api/admin/users/:uid/account-lock', async (req: Request, res: Respons
     const locked = req.body.locked;
     const reason = String(req.body?.reason || '').trim().slice(0, 240);
     if (locked && !reason) return res.status(400).json({ success: false, error: 'Enter a reason so the user knows why the account was locked.' });
-    const updated = await updateUserDb(target.uid, { isLocked: locked, accountLockReason: locked ? reason : '' });
+    const updated = await updateUserDb(target.uid, { isLocked: locked, accountLockReason: locked ? reason.slice(0, 2000) : '' });
     return res.json({ success: true, user: { id: updated.uid, username: updated.username, isLocked: !!updated.isLocked, accountLockReason: updated.accountLockReason || null } });
   } catch (error: any) {
     console.error('[AccountLock] Could not update lock:', error?.message || error);
@@ -8526,8 +8526,8 @@ app.post('/api/chat/appeal', async (req: Request, res: Response) => {
     if (!user) {
       return res.status(404).json({ error: 'User account not found' });
     }
-    if (user.role !== 'admin' && !user.isSuspended) {
-      return res.status(403).json({ error: 'The appeal desk is available only while your account is suspended.' });
+    if (user.role !== 'admin' && !user.isSuspended && !user.isLocked) {
+      return res.status(403).json({ error: 'The appeal desk is available only while your account is locked or suspended.' });
     }
     const thread = await createOrGetAppealThreadDb(userId, username);
     res.json({ success: true, thread });
@@ -8580,7 +8580,7 @@ app.delete('/api/chat/messages/:id', async (req: Request, res: Response) => {
 app.get('/api/chat/messages-all', async (_req: Request, res: Response) => {
   try {
     if (!isAdminReq(_req)) return res.status(403).json({ error: 'Administrators only.' });
-    const messages = await getAllChatMessagesDb(150);
+    const messages = await getAllChatMessagesDb(5000);
     res.json({ messages });
   } catch (error: any) {
     console.error('Get all messages error:', error);
@@ -8609,9 +8609,9 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
     if (thread.isAppealThread) {
       const u1 = await getUserByUid(thread.user1Id);
       const u2 = await getUserByUid(thread.user2Id);
-      const hasSuspendedUser = (u1 && u1.isSuspended) || (u2 && u2.isSuspended);
+      const hasSuspendedUser = (u1 && (u1.isSuspended || u1.isLocked)) || (u2 && (u2.isSuspended || u2.isLocked));
       const appealSender = await getUserByUid(me.uid);
-      if (!hasSuspendedUser && appealSender?.role !== 'admin') return res.status(403).json({ error: 'This suspension appeal is already resolved. Account is active.' });
+      if (!hasSuspendedUser && appealSender?.role !== 'admin') return res.status(403).json({ error: 'This account appeal is already resolved. Account is active.' });
     }
 
     const sender = await getUserByUid(me.uid);
@@ -8764,10 +8764,10 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
           category: review.category,
           severity,
           reason: review.reason,
-          excerpt: cleanContent.slice(0, 240),
+          excerpt: cleanContent.slice(0, 2000),
           lockedByAi: true,
         });
-        await setChatThreadTerminatedDb(threadId, true, 'Automatically locked after high-confidence AI safety screening. An administrator will review it.');
+        await setChatThreadTerminatedDb(threadId, true, 'Automatically locked after AI safety screening. Reason: ' + String(review.reason || review.category || 'safety concern').slice(0, 1500) + '. An administrator will review it.');
         return res.status(409).json({
           success: false,
           code: 'CHAT_MESSAGE_HELD_FOR_SAFETY',
@@ -8818,7 +8818,7 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
             category: 'screening-unavailable',
             severity: 'unverified',
             reason: 'AI safety screening did not complete. The conversation was not automatically blocked.',
-            excerpt: cleanContent.slice(0, 120),
+            excerpt: cleanContent.slice(0, 2000),
           });
         }
         screening = 'unavailable';
