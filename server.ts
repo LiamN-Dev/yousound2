@@ -2774,7 +2774,7 @@ app.post('/api/admin/users/:uid/account-lock', async (req: Request, res: Respons
     if (target.role === 'admin') return res.status(400).json({ success: false, error: 'Administrator accounts cannot be locked.' });
     if (typeof req.body?.locked !== 'boolean') return res.status(400).json({ success: false, error: 'A boolean locked value is required.' });
     const locked = req.body.locked;
-    const reason = String(req.body?.reason || '').trim().slice(0, 240);
+    const reason = String(req.body?.reason || '').trim().slice(0, 2000);
     if (locked && !reason) return res.status(400).json({ success: false, error: 'Enter a reason so the user knows why the account was locked.' });
     const updated = await updateUserDb(target.uid, { isLocked: locked, accountLockReason: locked ? reason.slice(0, 2000) : '' });
     return res.json({ success: true, user: { id: updated.uid, username: updated.username, isLocked: !!updated.isLocked, accountLockReason: updated.accountLockReason || null } });
