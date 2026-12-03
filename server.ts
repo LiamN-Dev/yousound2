@@ -364,6 +364,39 @@ async function sendYouSoundAiMessage(
   return true;
 }
 
+app.post('/api/admin/chat/send-as', async (req: Request, res: Response) => {
+  try {
+    if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrators only.' });
+    const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim().slice(0, 1900) : '';
+    const senderName = typeof req.body?.senderName === 'string' ? req.body.senderName : '';
+    const allowedNames = new Set(['YouSound AI', 'Alert Bot', 'Appeal Bot']);
+    if (!uid || !content) return res.status(400).json({ success: false, error: 'Choose a user and enter a message.' });
+    if (!allowedNames.has(senderName)) return res.status(400).json({ success: false, error: 'Choose one of the three approved sender identities.' });
+    const recipient = await getUserByUid(uid);
+    if (!recipient || recipient.role === 'admin') return res.status(404).json({ success: false, error: 'Member account not found.' });
+    if (senderName === 'Appeal Bot' && !recipient.isLocked && !recipient.isSuspended) {
+      return res.status(409).json({ success: false, error: 'Appeal Bot is reserved for locked or suspended accounts.' });
+    }
+    const thread: any = await createOrForceChatThreadDb(
+      recipient.uid, String(recipient.username || 'User'), YOUSOUND_AI_ID, YOUSOUND_AI_NAME, false
+    );
+    if (!thread?.id) return res.status(500).json({ success: false, error: 'Could not open the member conversation.' });
+    const message = await createChatMessageDb({
+      id: 'msg_' + Date.now() + '_' + randomBytes(4).toString('hex'),
+      threadId: String(thread.id),
+      senderId: YOUSOUND_AI_ID,
+      senderUsername: senderName,
+      receiverId: recipient.uid,
+      content,
+    });
+    return res.json({ success: true, message, threadId: String(thread.id) });
+  } catch (error: any) {
+    console.error('[Admin Chat] Bot message failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Could not send the administrator message.' });
+  }
+});
+
 async function isEmergencyShutdownTrusted(uid: string): Promise<boolean> {
   const trusted = await getUidListSetting(EMERGENCY_SHUTDOWN_TRUSTED_SETTING);
   if (!trusted.includes(uid)) return false;
