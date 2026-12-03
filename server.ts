@@ -1109,9 +1109,15 @@ async function recordYouTubeWeeklyViolation(input: Omit<YouTubeWeeklyViolationRe
 
 
 type YouTubeSearchSafetyRecord = {
-  id: string; uid: string; username: string; query: string; decision: YouTubeWatchSafetyDecision;
+  id?: string; uid: string; username: string; query: string; decision: YouTubeWatchSafetyDecision;
   category: string; reason: string; confidence: number; createdAt: string; autoLocked: boolean;
 };
+
+function getYouTubeSearchSafetyId(record: YouTubeSearchSafetyRecord): string {
+  if (typeof record.id === 'string' && /^yt-search-[a-f0-9]{20}$/i.test(record.id)) return record.id;
+  const legacyHash = createHash('sha256').update(String(record.uid || '') + ':' + String(record.createdAt || '') + ':' + String(record.query || '')).digest('hex').slice(0, 20);
+  return 'yt-search-' + legacyHash;
+}
 
 async function saveYouTubeSearchSafetyRecord(record: YouTubeSearchSafetyRecord): Promise<void> {
   await ensurePersistentSettingDb(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING, []);
@@ -1373,7 +1379,7 @@ app.get('/api/admin/youtube-mode/watch-activity', async (req: Request, res: Resp
     const activities = (Array.isArray(stored) ? stored : [])
       .map(item => ({ ...item, blocked: blockedIds.has(item.videoId) }))
       .sort((a, b) => String(b.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || '')));
-    const searchActivities = (Array.isArray(searchStored) ? searchStored : []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const searchActivities = (Array.isArray(searchStored) ? searchStored : []).map(item => ({ ...item, id: getYouTubeSearchSafetyId(item) })).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
     return res.setHeader('Cache-Control', 'no-store, private').json({ success: true, activities, searchActivities });
   } catch (error: any) {
     console.error('[YouTube Safety] Admin activity load failed:', error?.message || error);
@@ -1391,7 +1397,7 @@ app.delete('/api/admin/youtube-mode/search-activity/:id', async (req: Request, r
     for (let attempt = 0; attempt < 12; attempt++) {
       const before = await getPersistentSettingDb<YouTubeSearchSafetyRecord[]>(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING);
       const records = Array.isArray(before) ? before : [];
-      const next = records.filter(item => item.id !== id);
+      const next = records.filter(item => getYouTubeSearchSafetyId(item) !== id);
       if (next.length === records.length) return res.status(404).json({ success: false, error: 'Search flag was already cleared.' });
       if (await compareAndSetPersistentSettingDb(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING, before, next)) {
         return res.json({ success: true, deletedCount: records.length - next.length, id });
