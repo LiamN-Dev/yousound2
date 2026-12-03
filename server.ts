@@ -1331,7 +1331,7 @@ app.post('/api/youtube-mode/watch-event', async (req: Request, res: Response) =>
             category: screened.category, reason: screened.reason, confidence: screened.confidence, createdAt: now,
           });
           if (violation.offenseNumber >= 2 && account?.role !== 'admin') {
-            const lockReason = 'Second distinct inappropriate YouTube video detected during the week of ' + violation.weekKey + ': ' + String(screened.reason || metadata.title).slice(0, 120);
+            const lockReason = 'Second distinct inappropriate YouTube video detected during the week of ' + violation.weekKey + ': ' + 'Video: ' + String(metadata.title || videoId).slice(0, 300) + '. Category: ' + String(screened.category || 'safety violation').slice(0, 100) + '. Detection details: ' + String(screened.reason || 'Video metadata was classified as inappropriate.').slice(0, 1200);
             await autoLockYouTubeAccount(member.uid, lockReason);
             return res.status(403).json({ success: false, tracked: true, autoBlocked: true, blocked: true, accountLocked: true, offenseNumber: violation.offenseNumber, safetyDecision: 'high-risk', error: 'Your account has been locked after a second inappropriate video this week. An administrator has been notified.' });
           }
@@ -8831,7 +8831,7 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
           category: review.category,
           severity,
           reason: review.reason,
-          excerpt: cleanContent.slice(0, 240),
+          excerpt: cleanContent.slice(0, 2000),
           lockedByAi: false,
         });
         return res.status(409).json({
