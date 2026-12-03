@@ -1100,7 +1100,7 @@ async function recordYouTubeWeeklyViolation(input: Omit<YouTubeWeeklyViolationRe
     const record: YouTubeWeeklyViolationRecord = {
       ...input,
       id: 'yt-safety-' + createHash('sha256').update(input.uid + ':' + input.videoId + ':' + weekKey).digest('hex').slice(0, 20),
-      weekKey, offenseNumber, accountLocked: offenseNumber >= 2,
+      weekKey, offenseNumber, accountLocked: offenseNumber >= 5,
     };
     if (await compareAndSetPersistentSettingDb(YOUTUBE_MODE_WEEKLY_VIOLATIONS_SETTING, before, [...records, record].slice(-2000))) return record;
   }
@@ -1109,7 +1109,7 @@ async function recordYouTubeWeeklyViolation(input: Omit<YouTubeWeeklyViolationRe
 
 
 type YouTubeSearchSafetyRecord = {
-  uid: string; username: string; query: string; decision: YouTubeWatchSafetyDecision;
+  id: string; uid: string; username: string; query: string; decision: YouTubeWatchSafetyDecision;
   category: string; reason: string; confidence: number; createdAt: string; autoLocked: boolean;
 };
 
@@ -1192,7 +1192,7 @@ async function reviewYouTubeWatchMetadata(video: {
           'This is an active moderation classifier, not a human-review-only triage bot. Use high-risk when metadata strongly indicates pornography or sexualized content, nudity, graphic gore/violence, self-harm encouragement, dangerous wrongdoing, hateful harassment, or other clearly age-inappropriate material. Understand ordinary language, slang, euphemisms, and the overall title context; do not require a literal banned word.',
           'If the title plainly labels the content inappropriate for a school-age audience (including inappropriate TV/show/cartoon clips, adult or uncensored content, explicit scenes, or similar clear descriptions), classify high-risk with confidence at least 0.80. Do not downgrade a clear title to review because its description is missing.',
           'Use review only when metadata is genuinely ambiguous, plausibly educational/documentary/fictional in a safe context, or too sparse to decide. Use safe only when supplied metadata gives no meaningful indication of unsafe content.',
-          'Classify the content, not viewer intent. High-risk automatically blocks the video. First distinct violation in a UTC Monday-Sunday week warns the member; a second distinct violation locks the account and alerts administrators. Do not send clear cases to human review just to avoid moderation action.',
+          'Classify the content, not viewer intent. High-risk automatically blocks the video. The first four distinct violations in a UTC Monday-Sunday week warn the member; a fifth distinct violation locks the account and alerts administrators. Do not send clear cases to human review just to avoid moderation action.',
         ].join('\\n'),
       },
     });
@@ -1347,12 +1347,12 @@ app.post('/api/youtube-mode/watch-event', async (req: Request, res: Response) =>
             uid: member.uid, username, videoId, videoTitle: metadata.title,
             category: screened.category, reason: screened.reason, confidence: screened.confidence, createdAt: now,
           });
-          if (violation.offenseNumber >= 2 && account?.role !== 'admin') {
-            const lockReason = 'Second distinct inappropriate YouTube video detected during the week of ' + violation.weekKey + ': ' + 'Video: ' + String(metadata.title || videoId).slice(0, 300) + '. Category: ' + String(screened.category || 'safety violation').slice(0, 100) + '. Detection details: ' + String(screened.reason || 'Video metadata was classified as inappropriate.').slice(0, 1200);
+          if (violation.offenseNumber >= 5 && account?.role !== 'admin') {
+            const lockReason = 'Fifth distinct inappropriate YouTube video detected during the week of ' + violation.weekKey + ': ' + 'Video: ' + String(metadata.title || videoId).slice(0, 300) + '. Category: ' + String(screened.category || 'safety violation').slice(0, 100) + '. Detection details: ' + String(screened.reason || 'Video metadata was classified as inappropriate.').slice(0, 1200);
             await autoLockYouTubeAccount(member.uid, lockReason);
-            return res.status(403).json({ success: false, tracked: true, autoBlocked: true, blocked: true, accountLocked: true, offenseNumber: violation.offenseNumber, safetyDecision: 'high-risk', error: 'Your account has been locked after a second inappropriate video this week. An administrator has been notified.' });
+            return res.status(403).json({ success: false, tracked: true, autoBlocked: true, blocked: true, accountLocked: true, offenseNumber: violation.offenseNumber, safetyDecision: 'high-risk', error: 'Your account has been locked after five distinct inappropriate videos this week. An administrator has been notified.' });
           }
-          return res.json({ success: true, tracked: true, autoBlocked: true, blocked: true, warning: true, offenseNumber: violation.offenseNumber, safetyDecision: 'high-risk', warningMessage: 'This video was blocked because its metadata indicates inappropriate content. This is your first safety warning this week. A second confirmed violation before the weekly reset will lock your account.' });
+          return res.json({ success: true, tracked: true, autoBlocked: true, blocked: true, warning: true, offenseNumber: violation.offenseNumber, safetyDecision: 'high-risk', warningMessage: 'This video was blocked because its metadata indicates inappropriate content. This is violation ' + violation.offenseNumber + ' of 5 this week. A fifth distinct confirmed violation before the weekly reset will lock your account.' });
         }
         return res.json({ success: true, tracked: true, autoBlocked: false, safetyDecision: screened?.decision || previous?.safetyDecision || 'pending' });
       }
@@ -1378,6 +1378,47 @@ app.get('/api/admin/youtube-mode/watch-activity', async (req: Request, res: Resp
   } catch (error: any) {
     console.error('[YouTube Safety] Admin activity load failed:', error?.message || error);
     return res.status(500).json({ success: false, error: 'Could not load YouTube viewing activity.' });
+  }
+});
+
+
+app.delete('/api/admin/youtube-mode/search-activity/:id', async (req: Request, res: Response) => {
+  if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!/^yt-search-[a-f0-9]{20}$/i.test(id)) return res.status(400).json({ success: false, error: 'Invalid search flag ID.' });
+    await ensurePersistentSettingDb(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING, []);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const before = await getPersistentSettingDb<YouTubeSearchSafetyRecord[]>(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING);
+      const records = Array.isArray(before) ? before : [];
+      const next = records.filter(item => item.id !== id);
+      if (next.length === records.length) return res.status(404).json({ success: false, error: 'Search flag was already cleared.' });
+      if (await compareAndSetPersistentSettingDb(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING, before, next)) {
+        return res.json({ success: true, deletedCount: records.length - next.length, id });
+      }
+    }
+    return res.status(409).json({ success: false, error: 'Search flags changed repeatedly. Please retry.' });
+  } catch (error: any) {
+    console.error('[YouTube Safety] Search flag removal failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Could not remove this search flag.' });
+  }
+});
+
+app.delete('/api/admin/youtube-mode/search-activity', async (req: Request, res: Response) => {
+  if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
+  try {
+    await ensurePersistentSettingDb(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING, []);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const before = await getPersistentSettingDb<YouTubeSearchSafetyRecord[]>(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING);
+      const records = Array.isArray(before) ? before : [];
+      if (await compareAndSetPersistentSettingDb(YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING, before, [])) {
+        return res.json({ success: true, deletedCount: records.length });
+      }
+    }
+    return res.status(409).json({ success: false, error: 'Search flags changed repeatedly. Please retry.' });
+  } catch (error: any) {
+    console.error('[YouTube Safety] Search flag clear failed:', error?.message || error);
+    return res.status(500).json({ success: false, error: 'Could not clear YouTube search flags.' });
   }
 });
 
@@ -1659,7 +1700,7 @@ app.get('/api/youtube-mode/search', async (req: Request, res: Response) => {
     const screening = await reviewYouTubeSearchQuery(query);
     const blockedSearch = screening.decision === 'high-risk' && screening.confidence >= 0.8 && account?.role !== 'admin';
     if (screening.decision !== 'safe') {
-      await saveYouTubeSearchSafetyRecord({ uid: member.uid, username: String(account?.username || 'Unknown account'), query, decision: screening.decision, category: screening.category, reason: screening.reason, confidence: screening.confidence, createdAt: new Date().toISOString(), autoLocked: false });
+      await saveYouTubeSearchSafetyRecord({ id: 'yt-search-' + randomBytes(10).toString('hex'), uid: member.uid, username: String(account?.username || 'Unknown account'), query, decision: screening.decision, category: screening.category, reason: screening.reason, confidence: screening.confidence, createdAt: new Date().toISOString(), autoLocked: false });
     }
     if (blockedSearch) {
       return res.status(403).json({ success: false, searchBlocked: true, error: 'This search was blocked because it appears to request inappropriate content. Searching alone does not count as a watched-video violation.' });
