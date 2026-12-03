@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Check, CheckCircle2, Clock3, RefreshCw, Search, ShieldAlert, ShieldCheck, Unlock } from 'lucide-react';
+import { AlertCircle, Ban, Check, CheckCircle2, Clock3, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, Unlock } from 'lucide-react';
 
 type SafetyDecision = 'pending' | 'safe' | 'review' | 'high-risk' | 'unavailable';
-type SafetyTab = 'all' | 'ai-blocked' | 'admin-blocked' | 'approved' | 'review';
+type SafetyTab = 'all' | 'ai-blocked' | 'admin-blocked' | 'approved' | 'review' | 'searches';
 type WatchActivity = {
   uid: string; username: string; videoId: string; videoTitle: string; channelId: string; channelTitle: string;
   watchSeconds: number; openCount: number; playCount: number; firstWatchedAt: string; lastWatchedAt: string;
@@ -10,7 +10,7 @@ type WatchActivity = {
   safetyConfidence: number; safetyReviewedAt?: string; blocked?: boolean; autoBlocked?: boolean; autoBlockReason?: string;
 };
 type SearchSafetyActivity = {
-  uid: string; username: string; query: string; decision: SafetyDecision; category: string;
+  id?: string; uid: string; username: string; query: string; decision: SafetyDecision; category: string;
   reason: string; confidence: number; createdAt: string; autoLocked: boolean;
 };
 
@@ -25,7 +25,7 @@ const decisionLabel: Record<SafetyDecision, string> = {
 const tabs: { id: SafetyTab; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'ai-blocked', label: 'Blocked by AI' },
   { id: 'admin-blocked', label: 'Blocked by admin' }, { id: 'approved', label: 'Approved' },
-  { id: 'review', label: 'Needs review' },
+  { id: 'review', label: 'Needs review' }, { id: 'searches', label: 'Search flags' },
 ];
 
 export const YouTubeSafetyReview: React.FC = () => {
@@ -80,6 +80,7 @@ export const YouTubeSafetyReview: React.FC = () => {
   };
 
   const categoryVideos = useMemo(() => activities.filter(item => {
+    if (tab === 'searches') return false;
     if (tab === 'ai-blocked') return !!item.autoBlocked;
     if (tab === 'admin-blocked') return !!item.blocked && !item.autoBlocked;
     if (tab === 'approved') return item.safetyDecision === 'safe' && !item.blocked;
@@ -91,12 +92,44 @@ export const YouTubeSafetyReview: React.FC = () => {
     if (!queries.length) return categoryVideos;
     return categoryVideos.filter(item => { const haystack = [item.videoTitle, item.channelTitle, item.videoId, item.username, item.uid, item.safetyReason, item.safetyCategory].join(' ').toLowerCase(); return queries.every(query => haystack.includes(query)); });
   }, [categoryVideos, globalSearch, tabSearch]);
-  const categorySearches = useMemo(() => searchActivities.filter(item => tab === 'all' || tab === 'review'), [searchActivities, tab]);
+  const categorySearches = useMemo(() => searchActivities.filter(item => tab === 'all' || tab === 'searches'), [searchActivities, tab]);
   const searchableSearches = useMemo(() => {
     const queries = [globalSearch, tabSearch].map(value => value.trim().toLowerCase()).filter(Boolean);
     if (!queries.length) return categorySearches;
     return categorySearches.filter(item => { const haystack = [item.query, item.username, item.uid, item.reason, item.category].join(' ').toLowerCase(); return queries.every(query => haystack.includes(query)); });
   }, [categorySearches, globalSearch, tabSearch]);
+
+
+  const removeSearchFlag = async (item: SearchSafetyActivity) => {
+    if (!item.id || actionBusy) return;
+    setActionBusy(item.id); setError(''); setActionFeedback('');
+    try {
+      const response = await fetch('/api/admin/youtube-mode/search-activity/' + encodeURIComponent(item.id), {
+        method: 'DELETE', credentials: 'same-origin', cache: 'no-store',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || 'Could not remove this search flag.');
+      setSearchActivities(current => current.filter(record => record.id !== item.id));
+      setActionFeedback('Search flag removed from the administrator queue. The blocked search policy is unchanged.');
+    } catch (e: any) { setError(e?.message || 'Could not remove this search flag.'); }
+    finally { setActionBusy(''); }
+  };
+
+  const clearSearchFlags = async () => {
+    if (!searchActivities.length || actionBusy) return;
+    if (!window.confirm('Clear all YouTube search flags from the admin review history? This does not change video blocks or account locks.')) return;
+    setActionBusy('clear-searches'); setError(''); setActionFeedback('');
+    try {
+      const response = await fetch('/api/admin/youtube-mode/search-activity', {
+        method: 'DELETE', credentials: 'same-origin', cache: 'no-store',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || 'Could not clear search flags.');
+      setSearchActivities([]);
+      setActionFeedback('Cleared ' + Number(data.deletedCount || 0) + ' YouTube search flag(s). Video blocks and account locks were not changed.');
+    } catch (e: any) { setError(e?.message || 'Could not clear search flags.'); }
+    finally { setActionBusy(''); }
+  };
 
   const selectableVideoIds = [...new Set(searchableVideos.filter(item => !item.blocked).map(item => item.videoId))];
   const allVisibleSelected = selectableVideoIds.length > 0 && selectableVideoIds.every(id => selectedVideoIds.has(id));
@@ -126,9 +159,14 @@ export const YouTubeSafetyReview: React.FC = () => {
           <h2 className="mt-1 text-xl font-black">YouTube safety center</h2>
           <p className="mt-1 text-xs text-slate-400">Separate moderation queues for AI decisions, administrator actions, approvals, and review.</p>
         </div>
-        <button type="button" onClick={() => void loadActivity(true)} disabled={refreshing || loading} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[.08] disabled:opacity-50">
-          <RefreshCw className={'h-3.5 w-3.5 ' + (refreshing ? 'animate-spin' : '')} /> Refresh
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void loadActivity(true)} disabled={refreshing || loading} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.04] px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[.08] disabled:opacity-50">
+            <RefreshCw className={'h-3.5 w-3.5 ' + (refreshing ? 'animate-spin' : '')} /> Refresh
+          </button>
+          <button type="button" onClick={() => void clearSearchFlags()} disabled={!searchActivities.length || !!actionBusy} className="inline-flex items-center gap-2 rounded-xl border border-rose-300/20 bg-rose-400/10 px-3 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-400/20 disabled:opacity-40">
+            <Trash2 className="h-3.5 w-3.5" /> Clear search flags
+          </button>
+        </div>
       </div>
       <div className="border-b border-white/10 bg-cyan-950/20 px-5 py-3 text-[11px] leading-5 text-cyan-100/80">
         AI automatically blocks high-risk video metadata at 80% confidence or higher. The first distinct blocked video in a Monday–Sunday week warns the member; a second distinct violation locks the account and sends an administrator alert. Unsafe searches are blocked but do not count as watched-video violations. AI checks public titles, channel details, descriptions, tags, and search text—not video/audio content. Truly ambiguous or unavailable results remain in review.
@@ -143,7 +181,7 @@ export const YouTubeSafetyReview: React.FC = () => {
             <button key={item.id} type="button" onClick={() => { setTab(item.id); setTabSearch(''); setSelectedVideoIds(new Set()); }}
               className={'rounded-lg px-3 py-2 text-[10px] font-bold ' + (tab === item.id ? 'bg-cyan-200 text-slate-950' : 'border border-white/10 text-slate-300 hover:bg-white/[.06]')}>
               {item.label}{' '}
-              <span className="ml-1 opacity-70">({item.id === 'all' ? activities.length + searchActivities.length : item.id === 'ai-blocked' ? activities.filter(x => x.autoBlocked).length : item.id === 'admin-blocked' ? activities.filter(x => x.blocked && !x.autoBlocked).length : item.id === 'approved' ? activities.filter(x => x.safetyDecision === 'safe' && !x.blocked).length : activities.filter(x => !x.blocked && x.safetyDecision !== 'safe').length + searchActivities.length})</span>
+              <span className="ml-1 opacity-70">({item.id === 'all' ? activities.length + searchActivities.length : item.id === 'ai-blocked' ? activities.filter(x => x.autoBlocked).length : item.id === 'admin-blocked' ? activities.filter(x => x.blocked && !x.autoBlocked).length : item.id === 'approved' ? activities.filter(x => x.safetyDecision === 'safe' && !x.blocked).length : item.id === 'searches' ? searchActivities.length : activities.filter(x => !x.blocked && x.safetyDecision !== 'safe').length})</span>
             </button>
           ))}
         </div>
@@ -199,9 +237,9 @@ export const YouTubeSafetyReview: React.FC = () => {
               </div>
             </article>;
           })}
-          {searchableSearches.map((item, index) => <article key={'search:' + item.uid + ':' + item.createdAt + ':' + index} className="grid gap-2 bg-amber-950/10 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+          {searchableSearches.map((item, index) => <article key={item.id || 'search:' + item.uid + ':' + item.createdAt + ':' + index} className="grid gap-2 bg-amber-950/10 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_180px]">
             <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-amber-400/15 px-2 py-1 text-[9px] font-black uppercase text-amber-100">Search · {item.decision}</span>{item.autoLocked && <span className="rounded-md bg-rose-500/15 px-2 py-1 text-[9px] font-black uppercase text-rose-200">Account auto-locked</span>}<span className="text-[9px] uppercase text-slate-500">{item.category}</span></div><p className="mt-2 break-words text-sm font-semibold text-white">“{item.query}”</p><p className="mt-1 text-xs text-slate-400">{item.reason}</p></div>
-            <div className="text-[10px] text-slate-400"><div className="font-semibold text-cyan-100">{item.username}</div><div className="mt-1">Confidence {Math.round(item.confidence * 100)}%</div><div className="mt-1">{item.createdAt ? new Date(item.createdAt).toLocaleString() : 'Unknown time'}</div></div>
+            <div className="flex items-start justify-between gap-3 text-[10px] text-slate-400 sm:flex-col sm:items-end"><div><div className="font-semibold text-cyan-100">{item.username}</div><div className="mt-1">Confidence {Math.round(item.confidence * 100)}%</div><div className="mt-1">{item.createdAt ? new Date(item.createdAt).toLocaleString() : 'Unknown time'}</div></div><button type="button" disabled={!item.id || !!actionBusy} onClick={() => void removeSearchFlag(item)} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 px-2.5 py-2 text-[10px] font-semibold text-slate-300 hover:border-rose-300/30 hover:bg-rose-400/10 hover:text-rose-100 disabled:opacity-40" title={item.id ? 'Remove this search flag' : 'Legacy record cannot be removed individually'}><Trash2 className="h-3 w-3"/>Remove</button></div>
           </article>)}
         </div>
       )}
