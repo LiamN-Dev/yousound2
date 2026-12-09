@@ -1087,6 +1087,7 @@ const YOUTUBE_MODE_WARNING_THRESHOLD_SETTING = 'youtube_mode_warning_threshold_v
 const DEFAULT_YOUTUBE_WARNING_THRESHOLD = 5;
 async function getYouTubeWarningThreshold(): Promise<number> {
   const stored = await getPersistentSettingDb<unknown>(YOUTUBE_MODE_WARNING_THRESHOLD_SETTING);
+  if (stored === null || stored === undefined || stored === '') return DEFAULT_YOUTUBE_WARNING_THRESHOLD;
   const parsed = Number(stored);
   return Number.isInteger(parsed) ? Math.max(1, Math.min(20, parsed)) : DEFAULT_YOUTUBE_WARNING_THRESHOLD;
 }
