@@ -25,7 +25,9 @@ test('clear unsafe metadata signals are auto-classified instead of sent to revie
 
 
 test('non-human collision clips remain review-only instead of automatic account warnings', () => {
-  assert.equal(hasNonHumanCollisionContext({ title: 'Robot gets run over by a car', channelTitle: '', description: '', tags: [] }), true);
+  const robotCollision = { title: 'Robot gets run over by a car', channelTitle: '', description: '', tags: [] };
+  assert.equal(hasExplicitUnsafeYouTubeMetadataSignal(robotCollision), false);
+  assert.equal(hasNonHumanCollisionContext(robotCollision), true);
   assert.equal(hasNonHumanCollisionContext({ title: 'Crash test dummy hit by car', channelTitle: '', description: '', tags: [] }), true);
   assert.equal(hasNonHumanCollisionContext({ title: 'A real person is hit by a car', channelTitle: '', description: '', tags: [] }), false);
   assert.equal(hasNonHumanCollisionContext({ title: 'Robot building tutorial', channelTitle: '', description: '', tags: [] }), false);
