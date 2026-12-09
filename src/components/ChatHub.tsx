@@ -151,6 +151,7 @@ export const ChatHub: React.FC = () => {
       }
     } catch (e: any) {
       console.error('Failed to load chat data:', e);
+      setSendError(e?.message || 'Chat data could not be loaded.');
       if (isAdmin && adminViewMode === 'oversight') setModerationError(e?.message || 'Some community oversight data could not be loaded.');
     }
   }, [currentUser, isAdmin, adminViewMode, activeThreadId]);
@@ -161,8 +162,10 @@ export const ChatHub: React.FC = () => {
     try {
       const msgs = await storage.getChatMessages(activeThreadId);
       setMessages(msgs);
-    } catch (e) {
+      setSendError(null);
+    } catch (e: any) {
       console.error('Failed to load messages:', e);
+      setSendError(e?.message || 'This conversation could not be loaded.');
     }
   }, [activeThreadId]);
 
