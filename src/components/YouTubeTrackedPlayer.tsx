@@ -147,6 +147,9 @@ export const YouTubeTrackedPlayer: React.FC<{
     openedRef.current = false;
     playingRef.current = false;
     lastTickRef.current = 0;
+    // YouTube's IFrame API owns its child iframe. Clear any previous fallback iframe
+    // before creating a fresh player inside this React-owned container.
+    playerMountRef.current?.replaceChildren();
 
     const send = (event: WatchEventName, watchedSeconds = 0, keepalive = false) => {
       const current = videoRef.current;
@@ -173,7 +176,7 @@ export const YouTubeTrackedPlayer: React.FC<{
         if (data?.autoBlocked) {
           setBlocked(true);
           setBlockMessage(data.accountLocked
-            ? 'Your account is now locked because this is the second confirmed inappropriate video this week. An administrator has been notified.'
+            ? 'Your account is now locked after exceeding the configured weekly YouTube warning threshold. An administrator has been notified.'
             : (data.warningMessage || 'This video was blocked. This is your first safety warning this week; another confirmed violation this week will lock your account.'));
         }
       }).catch(() => undefined);
