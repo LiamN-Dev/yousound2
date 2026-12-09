@@ -8653,7 +8653,7 @@ app.get('/api/chat/messages/:threadId', async (req: Request, res: Response) => {
       if (!thread || (thread.user1Id !== me.uid && thread.user2Id !== me.uid)) {
         return res.status(403).json({ error: 'You are not part of this conversation' });
       }
-      if ((!me.isApproved || me.isSuspended) && !thread.isAppealThread) {
+      if ((!me.isApproved || me.isSuspended || me.isLocked) && !thread.isAppealThread) {
         return res.status(403).json({ error: 'This account may only read its own suspension appeal.' });
       }
       if (me.chatBlocked && !thread.isAppealThread) {
@@ -8731,7 +8731,7 @@ app.post('/api/chat/messages', async (req: Request, res: Response) => {
 
     const sender = await getUserByUid(me.uid);
     if (!sender) return res.status(401).json({ error: 'Your account could not be verified. Sign in again.' });
-    if (sender.isSuspended && !thread.isAppealThread) return res.status(403).json({ error: 'Your account is suspended. Please use the suspension appeal screen.' });
+    if ((sender.isSuspended || sender.isLocked) && !thread.isAppealThread) return res.status(403).json({ error: 'Your account is restricted. Please use the account appeal screen.' });
     if (sender.chatBlocked && !thread.isAppealThread) return res.status(403).json({ error: 'Your chat privileges have been disabled by Administrator.' });
     if (!thread.isAppealThread) {
       const receiver = await getUserByUid(receiverId);
