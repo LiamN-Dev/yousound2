@@ -41,6 +41,10 @@ export const YouTubeSafetyReview: React.FC = () => {
   const [error, setError] = useState('');
   const [actionBusy, setActionBusy] = useState('');
   const [actionFeedback, setActionFeedback] = useState('');
+  const [warningThreshold, setWarningThreshold] = useState(5);
+  const [warningThresholdDraft, setWarningThresholdDraft] = useState('5');
+  const [savingThreshold, setSavingThreshold] = useState(false);
+  const [thresholdFeedback, setThresholdFeedback] = useState('');
 
   const loadActivity = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setLoading(true);
@@ -52,10 +56,47 @@ export const YouTubeSafetyReview: React.FC = () => {
       setActivities(Array.isArray(data.activities) ? data.activities : []);
       setSearchActivities(Array.isArray(data.searchActivities) ? data.searchActivities : []);
       setSelectedVideoIds(new Set());
+      try {
+        const settingsResponse = await fetch('/api/admin/youtube-mode/safety-settings', { credentials: 'same-origin', cache: 'no-store' });
+        const settingsData = await settingsResponse.json().catch(() => ({}));
+        if (settingsResponse.ok && settingsData.success && Number.isInteger(settingsData.warningThreshold)) {
+          const savedThreshold = Math.max(1, Math.min(20, settingsData.warningThreshold));
+          setWarningThreshold(savedThreshold);
+          setWarningThresholdDraft(String(savedThreshold));
+        }
+      } catch {
+        // Keep the current threshold displayed if settings are temporarily unavailable.
+      }
     } catch (e: any) { setError(e?.message || 'Could not load YouTube viewing activity.'); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
   useEffect(() => { void loadActivity(); }, [loadActivity]);
+
+  const saveWarningThreshold = async () => {
+    const value = Number(warningThresholdDraft);
+    if (!Number.isInteger(value) || value < 1 || value > 20) {
+      setThresholdFeedback('Enter a whole number from 1 to 20.');
+      return;
+    }
+    setSavingThreshold(true);
+    setThresholdFeedback('');
+    try {
+      const response = await fetch('/api/admin/youtube-mode/safety-settings', {
+        method: 'PUT', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ warningThreshold: value }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || 'Could not save the warning threshold.');
+      setWarningThreshold(value);
+      setWarningThresholdDraft(String(value));
+      setThresholdFeedback(`Saved. Accounts receive ${value} warnings before the next confirmed violation locks them.`);
+    } catch (e: any) {
+      setThresholdFeedback(e?.message || 'Could not save the warning threshold.');
+    } finally {
+      setSavingThreshold(false);
+    }
+  };
 
   const moderateVideo = async (videoId: string, action: 'block' | 'unblock' | 'mark-safe' | 'mark-review') => {
     setActionBusy(videoId + ':' + action); setError(''); setActionFeedback('');
@@ -131,7 +172,18 @@ export const YouTubeSafetyReview: React.FC = () => {
         </button>
       </div>
       <div className="border-b border-white/10 bg-cyan-950/20 px-5 py-3 text-[11px] leading-5 text-cyan-100/80">
-        AI automatically blocks high-risk video metadata at 80% confidence or higher. The first distinct blocked video in a Monday–Sunday week warns the member; a second distinct violation locks the account and sends an administrator alert. Unsafe searches are blocked but do not count as watched-video violations. AI checks public titles, channel details, descriptions, tags, and search text—not video/audio content. Truly ambiguous or unavailable results remain in review.
+        AI blocks only high-risk metadata decisions at 90% confidence or higher. Each distinct confirmed violation produces a warning; the next confirmed violation after the configured warning allowance locks the account and alerts an administrator. Robot/object collisions, fictional action, and ambiguous non-graphic accidents go to review rather than automatic account action. AI checks public titles, channel details, descriptions, tags, and search text—not video/audio content.
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 bg-white/[.02] px-5 py-4">
+        <div className="min-w-0 flex-1">
+          <label htmlFor="youtube-warning-threshold" className="block text-xs font-bold text-cyan-100">Warnings before account lock (per UTC week)</label>
+          <p className="mt-1 text-[10px] leading-4 text-slate-400">Members receive this many warnings for distinct, confirmed high-risk videos. The next confirmed violation locks the account. Allowed range: 1–20.</p>
+          {thresholdFeedback && <p role="status" className="mt-2 text-[10px] text-cyan-100">{thresholdFeedback}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          <input id="youtube-warning-threshold" type="number" inputMode="numeric" min={1} max={20} step={1} value={warningThresholdDraft} onChange={event => setWarningThresholdDraft(event.target.value)} className="w-20 rounded-lg border border-cyan-200/20 bg-slate-900 px-3 py-2 text-center text-sm font-bold text-white outline-none focus:border-cyan-200/60" />
+          <button type="button" disabled={savingThreshold || Number(warningThresholdDraft) === warningThreshold} onClick={() => void saveWarningThreshold()} className="rounded-lg bg-cyan-200 px-3 py-2 text-[10px] font-black text-slate-950 disabled:opacity-40">{savingThreshold ? 'Saving…' : 'Save'}</button>
+        </div>
       </div>
       <div className="space-y-3 border-b border-white/10 px-5 py-4">
         <label className="relative block">
