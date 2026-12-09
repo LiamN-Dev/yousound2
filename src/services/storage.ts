@@ -1779,7 +1779,11 @@ class StorageService {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(data.favorites)) return false;
-      this.favorites[userId] = [...new Set(data.favorites.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0))];
+      const favoriteIds = (data.favorites as unknown[]).reduce<string[]>((ids, id) => {
+        if (typeof id === 'string' && id.length > 0) ids.push(id);
+        return ids;
+      }, []);
+      this.favorites[userId] = [...new Set(favoriteIds)];
       this.saveFavorites();
       this.notify();
       return true;
