@@ -256,7 +256,9 @@ export function enforcePolicy(req: Request, res: Response, next: NextFunction) {
 
   if (level === 'public') return next();
 
-  const safeLockRoute = (req.method === 'GET' && /^\/api\/auth\/me(?:\/[^/]+)?$/.test(url)) || (req.method === 'POST' && url === '/api/auth/unlock');
+  const safeLockRoute =
+    (req.method === 'GET' && (/^\/api\/auth\/me(?:\/[^/]+)?$/.test(url) || /^\/api\/chat\/messages\/[^/]+$/.test(url))) ||
+    (req.method === 'POST' && ['/api/auth/unlock', '/api/chat/appeal', '/api/chat/messages'].includes(url));
   if (user.role !== 'admin' && user.isLocked && !safeLockRoute) return res.status(423).json({ success: false, error: 'This account is locked. Enter the current seven-digit code supplied by an administrator.', code: 'ACCOUNT_LOCKED' });
   if (level === 'login') {
     return next();

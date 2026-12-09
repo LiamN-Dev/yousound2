@@ -26,7 +26,6 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { LoginGate } from './components/LoginGate';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { SuspendedScreen } from './components/SuspendedScreen';
-import { AccountLockScreen } from './components/AccountLockScreen';
 import { ChatCenter } from './components/ChatCenter';
 import { ChatSideNotification } from './components/ChatSideNotification';
 import { RadioView } from './components/RadioView';
@@ -141,12 +140,11 @@ const MainAppContent: React.FC = () => {
     return <LoginGate />;
   }
 
-  // 1.5. SUSPENSION GATE: If account is suspended and user is not admin, show appeal screen
-  if (currentUser.isSuspended && !isAdmin) {
+  // Locked and suspended members use the same dedicated appeal desk.
+  // Their restriction remains active until an administrator or valid unlock code clears it.
+  if ((currentUser.isSuspended || currentUser.isLocked) && !isAdmin) {
     return <SuspendedScreen />;
   }
-
-  if (currentUser.isLocked && !isAdmin) return <AccountLockScreen />;
 
   // 2. APPROVAL GATE: Account must be approved before access
   if (!currentUser.isApproved) {

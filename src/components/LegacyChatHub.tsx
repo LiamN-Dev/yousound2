@@ -107,21 +107,32 @@ export const LegacyChatHub: React.FC = () => {
         setAllModerationMessages(allMsgs);
         setPairingBlocks(blocks);
       } else {
-        // Standard user or Admin in Personal mode gets their own requests and threads
-        const [reqs, thrs] = await Promise.all([
+        // Load requests and threads independently so one restricted/failed endpoint
+        // does not hide the other part of the conversation list.
+        const [requestResult, threadResult] = await Promise.allSettled([
           storage.getChatRequests(currentUser.id),
           storage.getChatThreads(currentUser.id),
         ]);
-        setRequests(reqs);
-        setThreads(thrs);
-
-        // Auto select first thread if none selected
-        if (!activeThreadId && thrs.length > 0) {
-          setActiveThreadId(thrs[0].id);
+        const loadErrors: string[] = [];
+        if (requestResult.status === 'fulfilled') setRequests(requestResult.value);
+        else {
+          setRequests([]);
+          loadErrors.push(String((requestResult.reason as any)?.message || 'Chat requests could not be loaded.'));
         }
+        if (threadResult.status === 'fulfilled') {
+          setThreads(threadResult.value);
+          if (!activeThreadId && threadResult.value.length > 0) {
+            setActiveThreadId(threadResult.value[0].id);
+          }
+        } else {
+          setThreads([]);
+          loadErrors.push(String((threadResult.reason as any)?.message || 'Conversations could not be loaded.'));
+        }
+        setSendError(loadErrors.length ? loadErrors.join(' ') : null);
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error('Failed to load chat data:', e);
+      setSendError(e?.message || 'Chat data could not be loaded.');
     }
   }, [currentUser, isAdmin, adminViewMode, activeThreadId]);
 
@@ -131,8 +142,10 @@ export const LegacyChatHub: React.FC = () => {
     try {
       const msgs = await storage.getChatMessages(activeThreadId);
       setMessages(msgs);
-    } catch (e) {
+      setSendError(null);
+    } catch (e: any) {
       console.error('Failed to load messages:', e);
+      setSendError(e?.message || 'This conversation could not be loaded.');
     }
   }, [activeThreadId]);
 
@@ -187,12 +200,12 @@ export const LegacyChatHub: React.FC = () => {
     const currentThread = threads.find((t) => t.id === activeThreadId);
     if (!currentThread) return;
 
-    if (currentThread.isTerminated) {
+    if (currentThread.isTerminated && !currentThread.isAppealThread) {
       setSendError(currentThread.terminatedReason || 'Messaging disabled by Administrator');
       return;
     }
 
-    if (currentUser.chatBlocked) {
+    if (currentUser.chatBlocked && !currentThread.isAppealThread) {
       setSendError('Your chat privileges have been disabled by Administrator');
       return;
     }
@@ -1329,7 +1342,7 @@ export const LegacyChatHub: React.FC = () => {
                               Suspension Appeal Line
                             </span>
                           )}
-                          {activeThread.isTerminated ? (
+                          {(activeThread.isTerminated && !activeThread.isAppealThread) ? (
                             <span className="inline-flex items-center gap-1 text-[10px] text-rose-500 font-semibold">
                               <Lock className="w-2.5 h-2.5" />
                               Messaging Disabled by Administrator
@@ -1386,7 +1399,7 @@ export const LegacyChatHub: React.FC = () => {
                   })()}
 
                   {/* Terminated Notice Banner */}
-                  {activeThread.isTerminated && (
+                  {activeThread.isTerminated && !activeThread.isAppealThread && (
                     <div className="p-3 bg-rose-500/10 border-b border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center justify-center gap-2">
                       <Ban className="w-4 h-4 shrink-0" />
                       <span>
@@ -1459,20 +1472,20 @@ export const LegacyChatHub: React.FC = () => {
                         value={messageInput}
                         onChange={(e) => setMessageInput(e.target.value)}
                         disabled={
-                          activeThread.isTerminated ||
-                          currentUser?.chatBlocked ||
+                          (activeThread.isTerminated && !activeThread.isAppealThread) ||
+                          (currentUser?.chatBlocked && !activeThread.isAppealThread) ||
                           isSending ||
                           Boolean(
                             activeThread.isAppealThread &&
                               allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id)) &&
-                              !allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isSuspended
+                              (!allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isSuspended && !allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isLocked)
                           )
                         }
                         placeholder={
-                          activeThread.isTerminated
+                          (activeThread.isTerminated && !activeThread.isAppealThread)
                             ? 'Messaging disabled by Administrator'
                             : activeThread.isAppealThread &&
-                              !allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isSuspended
+                              (!allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isSuspended && !allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isLocked)
                             ? 'Appeal is resolved (Account is active)'
                             : currentUser?.chatBlocked
                             ? 'Your chat privileges are disabled'
@@ -1484,8 +1497,8 @@ export const LegacyChatHub: React.FC = () => {
                         type="submit"
                         disabled={
                           !messageInput.trim() ||
-                          activeThread.isTerminated ||
-                          currentUser?.chatBlocked ||
+                          (activeThread.isTerminated && !activeThread.isAppealThread) ||
+                          (currentUser?.chatBlocked && !activeThread.isAppealThread) ||
                           isSending
                         }
                         className="p-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition-all active:scale-95 shadow-md shadow-blue-600/20 shrink-0"

@@ -26,3 +26,10 @@ export function hasExplicitUnsafeYouTubeMetadataSignal(video: { title: string; c
     /\b(?:not safe for kids|not suitable for children|18\+ only|adults only|explicit scenes|uncensored adult)\b/i,
   ].some(pattern => pattern.test(text));
 }
+
+export function hasNonHumanCollisionContext(video: { title: string; channelTitle: string; description: string; tags: string[] }): boolean {
+  const text = [video.title, video.channelTitle, video.description, ...video.tags].join(' ').toLowerCase();
+  const nonHumanSubject = /\b(?:robot(?:s|ic|ics)?|animatronic|crash[- ]test dummy|mannequin|toy car|rc car|remote[- ]control car|video game|gameplay|cartoon|animated)\b/i.test(text);
+  const collisionLanguage = /\b(?:run over|ran over|hit by (?:a )?car|car crash|vehicle crash|collision|crash into|gets hit|got hit|struck by)\b/i.test(text);
+  return nonHumanSubject && collisionLanguage;
+}
