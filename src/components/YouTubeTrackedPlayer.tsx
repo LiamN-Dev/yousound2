@@ -263,7 +263,7 @@ export const YouTubeTrackedPlayer: React.FC<{
     };
   }, [video.videoId, accessChecking, blocked, accessError]);
 
-remove iframe url render  if (accessChecking) return <div className={className + ' flex items-center justify-center bg-black text-xs text-slate-300'}>Checking video permissions…</div>;
+  if (accessChecking) return <div className={className + ' flex items-center justify-center bg-black text-xs text-slate-300'}>Checking video permissions…</div>;
   if (accessError) return <div className={className + ' flex items-center justify-center bg-[#101827] p-6 text-center text-xs text-amber-100'}>{accessError}</div>;
   if (blocked) return <div className={className + ' flex flex-col items-center justify-center gap-2 bg-[#101827] p-6 text-center text-white'}><span className="text-sm font-semibold">Video blocked by YouSound</span><span className="max-w-sm text-xs leading-5 text-slate-300">{blockMessage || 'This video was blocked by YouSound safety screening. It cannot be played here.'}</span></div>
 
