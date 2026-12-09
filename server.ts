@@ -127,7 +127,7 @@ import {
 } from './src/db/feedback.ts';
 import { uploadMp3ToGoogleDrive, uploadImageToGoogleDrive, deleteGoogleDriveFile, getDriveLibraryFolderId } from './src/services/audioPipeline.ts';
 import { isAdminAiActionExplicitlyRequested } from './src/services/adminAiPolicy.ts';
-import { getUtcWeekKey, getWeeklyViolationNumber, hasExplicitUnsafeYouTubeMetadataSignal } from './src/services/youtubeSafetyPolicy.ts';
+import { getUtcWeekKey, getWeeklyViolationNumber, hasExplicitUnsafeYouTubeMetadataSignal, hasNonHumanCollisionContext } from './src/services/youtubeSafetyPolicy.ts';
 import crossyRoadRouter from './src/routes/crossyRoad.ts';
 import crossyRoadMultiplayerRouter from './src/routes/crossyRoadMultiplayer.ts';
 import infiniteCraftRouter from './src/routes/infiniteCraft.ts';
@@ -1177,10 +1177,7 @@ async function reviewYouTubeWatchMetadata(video: {
   if (explicitSignal) {
     return { decision: 'high-risk', category: 'age-inappropriate-content', reason: 'The video title or metadata explicitly describes inappropriate or adult content.', confidence: 0.95 };
   }
-  const collisionText = [video.title, video.channelTitle, video.description, ...video.tags].join(' ').toLowerCase();
-  const nonHumanCollisionContext = /\b(?:robot(?:s|ic|ics)?|animatronic|crash[- ]test dummy|mannequin|toy car|rc car|remote[- ]control car|video game|gameplay|cartoon|animated)\b/i.test(collisionText)
-    && /\b(?:run over|ran over|hit by (?:a )?car|car crash|vehicle crash|collision|crash into|gets hit|got hit|struck by)\b/i.test(collisionText);
-  if (nonHumanCollisionContext) {
+  if (hasNonHumanCollisionContext(video)) {
     return { decision: 'review', category: 'non-human-collision-context', reason: 'The metadata describes a robot, fictional, toy, or test-object collision. Metadata alone does not establish graphic harm, so this is review-only and will not trigger an automatic account warning or lock.', confidence: 0.45 };
   }
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY;
