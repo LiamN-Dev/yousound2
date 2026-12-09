@@ -8674,7 +8674,7 @@ app.delete('/api/chat/messages/:id', async (req: Request, res: Response) => {
     const { id } = req.params;
     if (!isAdminReq(req)) {
       const member = getAuthUser(req);
-      if (!member) return res.status(401).json({ error: 'Please sign in again.');
+      if (!member) return res.status(401).json({ error: 'Please sign in again.' });
       const allMessages = await getAllChatMessagesDb(5000);
       const ownMessage = allMessages.find((message: any) => message.id === id && message.senderId === member.uid);
       if (!ownMessage) return res.status(403).json({ error: 'You can delete only your own messages.' });
