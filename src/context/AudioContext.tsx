@@ -382,6 +382,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     handleSync();
+    if (currentUser) void storage.syncUserFavorites(currentUser.id);
     const unsubscribe = storage.subscribe(handleSync);
     return () => unsubscribe();
   }, [currentUser]);
