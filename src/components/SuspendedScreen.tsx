@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { storage } from '../services/storage';
 import { ChatThread, ChatMessage } from '../types';
-import { ShieldAlert, Send, LogOut, Sun, Moon, MessageSquare, AlertCircle, Trash2, RotateCcw } from 'lucide-react';
+import { ShieldAlert, Send, LogOut, Sun, Moon, MessageSquare, AlertCircle, Trash2, ShieldCheck, LockKeyhole } from 'lucide-react';
 
 export const SuspendedScreen: React.FC = () => {
   const { currentUser, logout, checkUserApproval, refreshState } = useAuth();
@@ -15,6 +15,9 @@ export const SuspendedScreen: React.FC = () => {
   const [isSending, setIsSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [unlockCode, setUnlockCode] = useState('');
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const prevCountRef = useRef(0);
 
@@ -38,26 +41,31 @@ export const SuspendedScreen: React.FC = () => {
     if (!userId || !username) return;
 
     let isMounted = true;
+    let requestInFlight = false;
 
     const fetchAppealData = async () => {
+      if (requestInFlight) return;
+      requestInFlight = true;
       try {
         // 1. Check if administrator lifted suspension
         const userCheck = await checkUserApproval(userId);
-        if (userCheck && !userCheck.isSuspended) {
+        if (userCheck && !userCheck.isSuspended && !userCheck.isLocked) {
           refreshState();
           return;
         }
 
         // 2. Fetch or create direct appeal thread
         const th = await storage.getOrCreateAppealThread(userId, username);
-        if (isMounted && th) {
+        if (isMounted) {
           setAppealThread(th);
           const msgs = await storage.getChatMessages(th.id);
-          if (isMounted) setMessages(msgs);
+          if (isMounted) { setMessages(msgs); setSendError(null); }
         }
-      } catch (e) {
+      } catch (e: any) {
         console.error('Error fetching appeal data:', e);
+        if (isMounted) setSendError(e?.message || 'The appeal conversation could not be loaded.');
       } finally {
+        requestInFlight = false;
         if (isMounted) setLoading(false);
       }
     };
@@ -111,23 +119,33 @@ export const SuspendedScreen: React.FC = () => {
     }
   };
 
-  const handleDeleteOwnMessage = async (msgId: string) => {
+  const handleUnlockAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\\d{7}$/.test(unlockCode) || unlockBusy) return;
+    setUnlockBusy(true);
+    setUnlockError('');
     try {
-      await storage.deleteChatMessage(msgId);
-      setMessages((prev) => prev.filter((m) => m.id !== msgId));
-    } catch (e) {
-      console.error('Failed to delete message:', e);
+      const response = await fetch('/api/auth/unlock', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: unlockCode }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || 'Invalid or expired unlock code.');
+      await storage.refreshSessionStatus();
+      refreshState();
+    } catch (error: any) {
+      setUnlockError(error?.message || 'Could not verify the unlock code.');
+      setUnlockCode('');
+    } finally {
+      setUnlockBusy(false);
     }
   };
 
-  const handleClearChatHistory = async () => {
-    if (!appealThread) return;
-    try {
-      await storage.clearChatThreadMessages(appealThread.id);
-      setMessages([]);
-    } catch (e) {
-      console.error('Failed to clear messages:', e);
-    }
+  const handleDeleteOwnMessage = async (msgId: string) => {
+    const result = await storage.deleteChatMessage(msgId);
+    if (result.success) setMessages((prev) => prev.filter((m) => m.id !== msgId));
+    else setSendError(result.error || 'Could not delete your message.');
   };
 
   const formatMessageTime = (dateStr?: string) => {
@@ -171,15 +189,25 @@ export const SuspendedScreen: React.FC = () => {
             <ShieldAlert className="w-8 h-8" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-display">
-            Your Account Has Been Suspended
+            {currentUser?.isLocked ? 'Your Account Is Locked' : 'Your Account Has Been Suspended'}
           </h1>
           <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
-            Access to YouSong audio streaming and library features is currently disabled.
+            Your account is restricted, but this appeal conversation remains available so you can contact the administrator.
           </p>
-          {currentUser?.suspendedReason && (
+          {(currentUser?.accountLockReason || currentUser?.suspendedReason) && (
             <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/30 text-xs text-rose-700 dark:text-rose-300 text-left max-w-md mx-auto">
-              <strong>Administrator Reason:</strong> "{currentUser.suspendedReason}"
+              <strong>Administrator Reason:</strong> "{currentUser.accountLockReason || currentUser.suspendedReason}"
             </div>
+          )}
+          {currentUser?.isLocked && (
+            <form onSubmit={handleUnlockAccount} className="mx-auto mt-3 max-w-md space-y-2 rounded-2xl border border-amber-300/30 bg-amber-50 p-3 text-left dark:bg-amber-950/20">
+              <label className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-200"><LockKeyhole className="h-4 w-4" />Enter the current 7-digit administrator unlock code</label>
+              <div className="flex gap-2">
+                <input value={unlockCode} onChange={event => setUnlockCode(event.target.value.replace(/\\D/g, '').slice(0, 7))} inputMode="numeric" maxLength={7} placeholder="0000000" className="min-w-0 flex-1 rounded-xl border border-amber-300/40 bg-white px-3 py-2 text-center font-mono text-sm tracking-[.3em] text-slate-900 outline-none dark:bg-slate-950 dark:text-white" />
+                <button type="submit" disabled={unlockBusy || unlockCode.length !== 7} className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-40"><ShieldCheck className="h-4 w-4" />{unlockBusy ? 'Checking…' : 'Unlock'}</button>
+              </div>
+              {unlockError && <p className="text-xs text-rose-600 dark:text-rose-300">{unlockError}</p>}
+            </form>
           )}
         </div>
 
@@ -193,17 +221,7 @@ export const SuspendedScreen: React.FC = () => {
               </span>
             </div>
             <div className="flex items-center gap-2">
-              {messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleClearChatHistory}
-                  className="text-[10px] text-slate-400 hover:text-rose-500 px-2 py-0.5 rounded transition-colors flex items-center gap-1"
-                  title="Clear chat history"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Clear History</span>
-                </button>
-              )}
+
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
                 Direct Desk
               </span>
