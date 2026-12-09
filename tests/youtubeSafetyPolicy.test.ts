@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getUtcWeekKey, getWeeklyViolationNumber, hasExplicitUnsafeYouTubeMetadataSignal } from '../src/services/youtubeSafetyPolicy.ts';
+import { getUtcWeekKey, getWeeklyViolationNumber, hasExplicitUnsafeYouTubeMetadataSignal, hasNonHumanCollisionContext } from '../src/services/youtubeSafetyPolicy.ts';
 
 test('UTC week starts Monday and resets at the next Monday', () => {
   assert.equal(getUtcWeekKey('2026-11-20T17:00:00.000Z'), '2026-11-16');
@@ -21,4 +21,12 @@ test('clear unsafe metadata signals are auto-classified instead of sent to revie
   assert.equal(hasExplicitUnsafeYouTubeMetadataSignal({ title: 'Pornography explained in a health class', channelTitle: '', description: '', tags: [] }), false);
   assert.equal(hasExplicitUnsafeYouTubeMetadataSignal({ title: 'How television editing works', channelTitle: '', description: '', tags: [] }), false);
   assert.equal(hasExplicitUnsafeYouTubeMetadataSignal({ title: 'Graphic gore documentary history', channelTitle: '', description: '', tags: [] }), false);
+});
+
+
+test('non-human collision clips remain review-only instead of automatic account warnings', () => {
+  assert.equal(hasNonHumanCollisionContext({ title: 'Robot gets run over by a car', channelTitle: '', description: '', tags: [] }), true);
+  assert.equal(hasNonHumanCollisionContext({ title: 'Crash test dummy hit by car', channelTitle: '', description: '', tags: [] }), true);
+  assert.equal(hasNonHumanCollisionContext({ title: 'A real person is hit by a car', channelTitle: '', description: '', tags: [] }), false);
+  assert.equal(hasNonHumanCollisionContext({ title: 'Robot building tutorial', channelTitle: '', description: '', tags: [] }), false);
 });
