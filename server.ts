@@ -9247,6 +9247,7 @@ app.get('/api/notifications/login-digest', async (req: Request, res: Response) =
         timestamp,
       });
     }
+    const warningThreshold = await getYouTubeWarningThreshold();
     for (const violation of Array.isArray(safetyViolations) ? safetyViolations : []) {
       const adminAlert = member.role === 'admin' && violation.accountLocked;
       if (member.role === 'admin' ? !adminAlert : violation.uid !== member.uid) continue;
@@ -9257,8 +9258,8 @@ app.get('/api/notifications/login-digest', async (req: Request, res: Response) =
         kind: 'safety',
         title: member.role === 'admin' ? 'YouTube safety alert: account locked' : 'YouTube safety warning',
         detail: member.role === 'admin'
-          ? '@' + violation.username + ' was locked after a second inappropriate video this week: ' + violation.videoTitle + '. ' + violation.reason
-          : 'YouSound blocked "' + violation.videoTitle + '" because it was classified as inappropriate. ' + (violation.offenseNumber >= 2 ? 'Your account was locked and administrators were notified.' : 'This is your first warning this week; another confirmed violation this week will lock your account.'),
+          ? '@' + violation.username + ' was locked after exceeding the configured weekly warning allowance (' + warningThreshold + ' warnings): ' + violation.videoTitle + '. ' + violation.reason
+          : 'YouSound blocked "' + violation.videoTitle + '" because it was classified as high-risk. ' + (violation.accountLocked ? 'Your account was locked after exceeding the configured ' + warningThreshold + '-warning weekly allowance, and administrators were notified.' : 'This is warning ' + violation.offenseNumber + ' of ' + warningThreshold + ' for this UTC week.'),
         createdAt: new Date(timestamp).toISOString(),
         timestamp,
       });
