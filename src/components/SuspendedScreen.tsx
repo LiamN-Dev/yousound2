@@ -3,11 +3,15 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { storage } from '../services/storage';
 import { ChatThread, ChatMessage } from '../types';
-import { ShieldAlert, Send, LogOut, Sun, Moon, MessageSquare, AlertCircle, Trash2, ShieldCheck, LockKeyhole } from 'lucide-react';
+import { ShieldAlert, Send, LogOut, Sun, Moon, MessageSquare, AlertCircle, ShieldCheck, LockKeyhole } from 'lucide-react';
 
 export const SuspendedScreen: React.FC = () => {
   const { currentUser, logout, checkUserApproval, refreshState } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const checkApprovalRef = useRef(checkUserApproval);
+  const refreshStateRef = useRef(refreshState);
+  checkApprovalRef.current = checkUserApproval;
+  refreshStateRef.current = refreshState;
 
   const [appealThread, setAppealThread] = useState<ChatThread | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -48,9 +52,9 @@ export const SuspendedScreen: React.FC = () => {
       requestInFlight = true;
       try {
         // 1. Check if administrator lifted suspension
-        const userCheck = await checkUserApproval(userId);
+        const userCheck = await checkApprovalRef.current(userId);
         if (userCheck && !userCheck.isSuspended && !userCheck.isLocked) {
-          refreshState();
+          refreshStateRef.current();
           return;
         }
 
@@ -77,7 +81,7 @@ export const SuspendedScreen: React.FC = () => {
       isMounted = false;
       clearInterval(interval);
     };
-  }, [userId, username, checkUserApproval, refreshState]);
+  }, [userId, username]);
 
   useEffect(() => {
     if (containerRef.current && messages.length > prevCountRef.current) {
@@ -143,13 +147,7 @@ export const SuspendedScreen: React.FC = () => {
     }
   };
 
-  const handleDeleteOwnMessage = async (msgId: string) => {
-    const result = await storage.deleteChatMessage(msgId);
-    if (result.success) setMessages((prev) => prev.filter((m) => m.id !== msgId));
-    else setSendError(result.error || 'Could not delete your message.');
-  };
-
-  const formatMessageTime = (dateStr?: string) => {
+remove delete from restricted appeal UI  const formatMessageTime = (dateStr?: string) => {
     if (!dateStr) return '';
     try {
       const d = new Date(dateStr);
@@ -263,17 +261,7 @@ export const SuspendedScreen: React.FC = () => {
                     >
                       <div className="text-[10px] font-bold opacity-75 mb-0.5 flex items-center justify-between gap-3">
                         <span>{isMe ? 'You' : 'Administrator'}</span>
-                        {isMe && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteOwnMessage(m.id)}
-                            className="opacity-0 group-hover/msg:opacity-100 hover:text-rose-300 transition-opacity"
-                            title="Delete this message"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
+remove impossible delete action                      </div>
                       <p className="break-words">{m.content}</p>
                     </div>
                     <span className="text-[9px] text-slate-400 mt-0.5 px-1">
