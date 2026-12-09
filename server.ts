@@ -8669,18 +8669,8 @@ app.get('/api/chat/messages/:threadId', async (req: Request, res: Response) => {
 // Delete specific chat message
 app.delete('/api/chat/messages/:id', async (req: Request, res: Response) => {
   try {
+    if (!isAdminReq(req)) return res.status(403).json({ error: 'Administrators only.' });
     const { id } = req.params;
-    if (!isAdminReq(req)) {
-      const member = getAuthUser(req);
-      if (!member) return res.status(401).json({ error: 'Please sign in again.' });
-      const allMessages = await getAllChatMessagesDb(5000);
-      const ownMessage = allMessages.find((message: any) => message.id === id && message.senderId === member.uid);
-      if (!ownMessage) return res.status(403).json({ error: 'You can delete only your own messages.' });
-      const thread: any = await getChatThreadByIdDb(ownMessage.threadId);
-      if (!thread || (thread.user1Id !== member.uid && thread.user2Id !== member.uid)) {
-        return res.status(403).json({ error: 'You are not a participant in this conversation.' });
-      }
-    }
     await deleteChatMessageDb(id);
     res.json({ success: true });
   } catch (error: any) {
