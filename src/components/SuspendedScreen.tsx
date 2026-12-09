@@ -147,7 +147,7 @@ export const SuspendedScreen: React.FC = () => {
     }
   };
 
-remove delete from restricted appeal UI  const formatMessageTime = (dateStr?: string) => {
+  const formatMessageTime = (dateStr?: string) => {
     if (!dateStr) return '';
     try {
       const d = new Date(dateStr);
