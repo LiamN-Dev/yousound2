@@ -109,6 +109,7 @@ export const SuspendedScreen: React.FC = () => {
       if (res.success && res.message) {
         setMessages((prev) => [...prev, res.message!]);
       } else {
+        setMessageInput(content);
         setSendError(res.error || 'Failed to send appeal message. Please try again.');
       }
     } catch (e: any) {
@@ -121,7 +122,7 @@ export const SuspendedScreen: React.FC = () => {
 
   const handleUnlockAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\\d{7}$/.test(unlockCode) || unlockBusy) return;
+    if (!/^\d{7}$/.test(unlockCode) || unlockBusy) return;
     setUnlockBusy(true);
     setUnlockError('');
     try {
@@ -203,7 +204,7 @@ export const SuspendedScreen: React.FC = () => {
             <form onSubmit={handleUnlockAccount} className="mx-auto mt-3 max-w-md space-y-2 rounded-2xl border border-amber-300/30 bg-amber-50 p-3 text-left dark:bg-amber-950/20">
               <label className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-200"><LockKeyhole className="h-4 w-4" />Enter the current 7-digit administrator unlock code</label>
               <div className="flex gap-2">
-                <input value={unlockCode} onChange={event => setUnlockCode(event.target.value.replace(/\\D/g, '').slice(0, 7))} inputMode="numeric" maxLength={7} placeholder="0000000" className="min-w-0 flex-1 rounded-xl border border-amber-300/40 bg-white px-3 py-2 text-center font-mono text-sm tracking-[.3em] text-slate-900 outline-none dark:bg-slate-950 dark:text-white" />
+                <input value={unlockCode} onChange={event => setUnlockCode(event.target.value.replace(/\D/g, '').slice(0, 7))} inputMode="numeric" maxLength={7} placeholder="0000000" className="min-w-0 flex-1 rounded-xl border border-amber-300/40 bg-white px-3 py-2 text-center font-mono text-sm tracking-[.3em] text-slate-900 outline-none dark:bg-slate-950 dark:text-white" />
                 <button type="submit" disabled={unlockBusy || unlockCode.length !== 7} className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-40"><ShieldCheck className="h-4 w-4" />{unlockBusy ? 'Checking…' : 'Unlock'}</button>
               </div>
               {unlockError && <p className="text-xs text-rose-600 dark:text-rose-300">{unlockError}</p>}
