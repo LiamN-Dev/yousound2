@@ -1178,8 +1178,8 @@ async function reviewYouTubeWatchMetadata(video: {
     return { decision: 'high-risk', category: 'age-inappropriate-content', reason: 'The video title or metadata explicitly describes inappropriate or adult content.', confidence: 0.95 };
   }
   const collisionText = [video.title, video.channelTitle, video.description, ...video.tags].join(' ').toLowerCase();
-  const nonHumanCollisionContext = /\\b(?:robot(?:s|ic|ics)?|animatronic|crash[- ]test dummy|mannequin|toy car|rc car|remote[- ]control car|video game|gameplay|cartoon|animated)\\b/i.test(collisionText)
-    && /\\b(?:run over|ran over|hit by (?:a )?car|car crash|vehicle crash|collision|crash into|gets hit|got hit|struck by)\\b/i.test(collisionText);
+  const nonHumanCollisionContext = /\b(?:robot(?:s|ic|ics)?|animatronic|crash[- ]test dummy|mannequin|toy car|rc car|remote[- ]control car|video game|gameplay|cartoon|animated)\\b/i.test(collisionText)
+    && /\b(?:run over|ran over|hit by (?:a )?car|car crash|vehicle crash|collision|crash into|gets hit|got hit|struck by)\\b/i.test(collisionText);
   if (nonHumanCollisionContext) {
     return { decision: 'review', category: 'non-human-collision-context', reason: 'The metadata describes a robot, fictional, toy, or test-object collision. Metadata alone does not establish graphic harm, so this is review-only and will not trigger an automatic account warning or lock.', confidence: 0.45 };
   }
