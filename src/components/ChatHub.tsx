@@ -230,7 +230,7 @@ export const ChatHub: React.FC = () => {
     const currentThread = threads.find((t) => t.id === activeThreadId);
     if (!currentThread) return;
 
-    if (currentThread.isTerminated) {
+    if (currentThread.isTerminated && !currentThread.isAppealThread) {
       setSendError(currentThread.terminatedReason || 'Messaging disabled by Administrator');
       return;
     }
@@ -1538,7 +1538,7 @@ export const ChatHub: React.FC = () => {
                               Suspension Appeal Line
                             </span>
                           )}
-                          {activeThread.isTerminated ? (
+                          {(activeThread.isTerminated && !activeThread.isAppealThread) ? (
                             <span className="inline-flex items-center gap-1 text-[10px] text-rose-500 font-semibold">
                               <Lock className="w-2.5 h-2.5" />
                               Messaging Disabled by Administrator
@@ -1595,7 +1595,7 @@ export const ChatHub: React.FC = () => {
                   })()}
 
                   {/* Terminated Notice Banner */}
-                  {activeThread.isTerminated && (
+                  {activeThread.isTerminated && !activeThread.isAppealThread && (
                     <div className="p-3 bg-rose-500/10 border-b border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center justify-center gap-2">
                       <Ban className="w-4 h-4 shrink-0" />
                       <span>
@@ -1668,22 +1668,22 @@ export const ChatHub: React.FC = () => {
                         value={messageInput}
                         onChange={(e) => setMessageInput(e.target.value)}
                         disabled={
-                          activeThread.isTerminated ||
+                          (activeThread.isTerminated && !activeThread.isAppealThread) ||
                           (currentUser?.chatBlocked && !activeThread.isAppealThread) ||
                           isSending ||
                           Boolean(
                             activeThread.isAppealThread &&
                               allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id)) &&
-                              !allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isSuspended
+                              (!allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isSuspended && !allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isLocked)
                           )
                         }
                         placeholder={
                           activeThread.user1Id === 'yousound-ai' || activeThread.user2Id === 'yousound-ai'
                             ? 'Ask YouSound AI anything, or type /help…'
-                            : activeThread.isTerminated
+                            : (activeThread.isTerminated && !activeThread.isAppealThread)
                             ? 'Messaging disabled by Administrator'
                             : activeThread.isAppealThread &&
-                              !allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isSuspended
+                              (!allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isSuspended && !allUsers.find((u) => u.id === (activeThread.user1Id === currentUser?.id ? activeThread.user2Id : activeThread.user1Id))?.isLocked)
                             ? 'Appeal is resolved (Account is active)'
                             : currentUser?.chatBlocked
                             ? 'Your chat privileges are disabled'
@@ -1695,7 +1695,7 @@ export const ChatHub: React.FC = () => {
                         type="submit"
                         disabled={
                           !messageInput.trim() ||
-                          activeThread.isTerminated ||
+                          (activeThread.isTerminated && !activeThread.isAppealThread) ||
                           (currentUser?.chatBlocked && !activeThread.isAppealThread) ||
                           isSending
                         }
