@@ -728,7 +728,7 @@ class StorageService {
 
   async checkUserApproval(userId: string): Promise<User | null> {
     try {
-      const res = await fetch(`/api/auth/me/${encodeURIComponent(userId)}`);
+      const res = await fetch(`/api/auth/me/${encodeURIComponent(userId)}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!res.ok) return null;
       const data = await res.json();
       if (data.success && data.user) {
@@ -1764,39 +1764,65 @@ class StorageService {
 
   // --- Favorites ---
   getFavorites(userId: string): string[] {
-    return this.favorites[userId] || [];
+    return Array.isArray(this.favorites[userId]) ? this.favorites[userId] : [];
   }
 
   getUserFavorites(userId: string): string[] {
-    return this.getFavorites(userId);
+    return [...this.getFavorites(userId)];
+  }
+
+  async syncUserFavorites(userId: string): Promise<boolean> {
+    try {
+      const response = await fetch(`/api/favorites/${encodeURIComponent(userId)}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(data.favorites)) return false;
+      this.favorites[userId] = [...new Set(data.favorites.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0))];
+      this.saveFavorites();
+      this.notify();
+      return true;
+    } catch (error) {
+      console.error('Sync favorites error:', error);
+      return false;
+    }
   }
 
   async toggleFavorite(userId: string, songId: string): Promise<boolean> {
-    if (!this.favorites[userId]) {
-      this.favorites[userId] = [];
-    }
-    const idx = this.favorites[userId].indexOf(songId);
-    let isFav = false;
-    if (idx > -1) {
-      this.favorites[userId].splice(idx, 1);
-      isFav = false;
-    } else {
-      this.favorites[userId].push(songId);
-      isFav = true;
-    }
+    const previous = [...this.getFavorites(userId)];
+    const next = new Set(previous);
+    if (next.has(songId)) next.delete(songId);
+    else next.add(songId);
+    this.favorites[userId] = [...next];
     this.saveFavorites();
     this.notify();
 
     try {
-      await fetch(`/api/favorites/${encodeURIComponent(userId)}/toggle`, {
+      const response = await fetch(`/api/favorites/${encodeURIComponent(userId)}/toggle`, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ songId }),
       });
-    } catch (e) {
-      console.error('Toggle favorite error:', e);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || typeof data.isFavorite !== 'boolean') {
+        throw new Error(data.error || 'The server did not confirm the favorite change.');
+      }
+      const confirmed = new Set(this.getFavorites(userId));
+      if (data.isFavorite) confirmed.add(songId);
+      else confirmed.delete(songId);
+      this.favorites[userId] = [...confirmed];
+      this.saveFavorites();
+      this.notify();
+      return data.isFavorite;
+    } catch (error) {
+      this.favorites[userId] = previous;
+      this.saveFavorites();
+      this.notify();
+      console.error('Toggle favorite error:', error);
+      return previous.includes(songId);
     }
-    return isFav;
   }
 
   // --- Popups ---
@@ -2128,15 +2154,13 @@ class StorageService {
   }
 
   async getChatMessages(threadId: string): Promise<ChatMessage[]> {
-    try {
-      const res = await fetch(`/api/chat/messages/${encodeURIComponent(threadId)}`);
-      const ct = res.headers.get('content-type') || '';
-      if (res.ok && ct.includes('application/json')) {
-        const data = await res.json();
-        return data.messages || [];
-      }
-    } catch (_) {}
-    return [];
+    const res = await fetch(`/api/chat/messages/${encodeURIComponent(threadId)}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Could not load messages (HTTP ${res.status}).`);
+    return Array.isArray(data.messages) ? data.messages : [];
   }
 
   async getAllChatMessages(): Promise<ChatMessage[]> {
@@ -2272,21 +2296,19 @@ class StorageService {
     }
   }
 
-  async getOrCreateAppealThread(userId: string, username: string): Promise<ChatThread | null> {
-    try {
-      const res = await fetch('/api/chat/appeal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, username }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return data.thread || null;
-      }
-    } catch (e) {
-      console.error('getOrCreateAppealThread error:', e);
+  async getOrCreateAppealThread(userId: string, username: string): Promise<ChatThread> {
+    const res = await fetch('/api/chat/appeal', {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, username }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success || !data.thread?.id) {
+      throw new Error(data.error || `Could not open your appeal conversation (HTTP ${res.status}).`);
     }
-    return null;
+    return data.thread;
   }
 
   // --- Feature requests & bug reports ---
