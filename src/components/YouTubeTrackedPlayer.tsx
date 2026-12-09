@@ -211,7 +211,12 @@ export const YouTubeTrackedPlayer: React.FC<{
 
     loadYouTubeIframeApi().then(api => {
       if (cancelled || !playerMountRef.current) return;
-      playerRef.current = new api.Player(playerMountRef.current, {
+      // The YouTube IFrame API replaces its target element with an iframe.
+      // Keep that target one level below the React-owned mount node.
+      const playerTarget = document.createElement('div');
+      playerTarget.className = 'h-full w-full';
+      playerMountRef.current.replaceChildren(playerTarget);
+      playerRef.current = new api.Player(playerTarget, {
         videoId: trackedVideo.videoId,
         playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: window.location.origin },
         events: {
