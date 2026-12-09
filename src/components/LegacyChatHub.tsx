@@ -107,18 +107,28 @@ export const LegacyChatHub: React.FC = () => {
         setAllModerationMessages(allMsgs);
         setPairingBlocks(blocks);
       } else {
-        // Standard user or Admin in Personal mode gets their own requests and threads
-        const [reqs, thrs] = await Promise.all([
+        // Load requests and threads independently so one restricted/failed endpoint
+        // does not hide the other part of the conversation list.
+        const [requestResult, threadResult] = await Promise.allSettled([
           storage.getChatRequests(currentUser.id),
           storage.getChatThreads(currentUser.id),
         ]);
-        setRequests(reqs);
-        setThreads(thrs);
-
-        // Auto select first thread if none selected
-        if (!activeThreadId && thrs.length > 0) {
-          setActiveThreadId(thrs[0].id);
+        const loadErrors: string[] = [];
+        if (requestResult.status === 'fulfilled') setRequests(requestResult.value);
+        else {
+          setRequests([]);
+          loadErrors.push(String((requestResult.reason as any)?.message || 'Chat requests could not be loaded.'));
         }
+        if (threadResult.status === 'fulfilled') {
+          setThreads(threadResult.value);
+          if (!activeThreadId && threadResult.value.length > 0) {
+            setActiveThreadId(threadResult.value[0].id);
+          }
+        } else {
+          setThreads([]);
+          loadErrors.push(String((threadResult.reason as any)?.message || 'Conversations could not be loaded.'));
+        }
+        setSendError(loadErrors.length ? loadErrors.join(' ') : null);
       }
     } catch (e: any) {
       console.error('Failed to load chat data:', e);
