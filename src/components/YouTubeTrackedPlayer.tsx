@@ -13,7 +13,15 @@ export type TrackedYouTubeVideo = {
 type WatchEventName = 'open' | 'play' | 'progress' | 'pause' | 'ended';
 type YouTubePlayer = { destroy: () => void };
 type YouTubeApi = {
-  Player: new (element: HTMLElement, options: { events: { onStateChange: (event: { data: number }) => void } }) => YouTubePlayer;
+  Player: new (element: HTMLElement, options: {
+    videoId: string;
+    playerVars?: Record<string, string | number>;
+    events: {
+      onReady?: () => void;
+      onError?: () => void;
+      onStateChange: (event: { data: number }) => void;
+    };
+  }) => YouTubePlayer;
   PlayerState: { ENDED: number; PLAYING: number; PAUSED: number; BUFFERING: number };
 };
 
@@ -86,7 +94,7 @@ export const YouTubeTrackedPlayer: React.FC<{
   const [blocked, setBlocked] = React.useState(false);
   const [blockMessage, setBlockMessage] = React.useState('');
   const [accessError, setAccessError] = React.useState('');
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const playerMountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const videoRef = useRef(video);
   const openedRef = useRef(false);
@@ -180,17 +188,38 @@ export const YouTubeTrackedPlayer: React.FC<{
       if (event !== 'progress') playingRef.current = false;
     };
 
-    const onFrameLoaded = () => {
+    const playerUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoRef.current.videoId) +
+      '?autoplay=1&controls=1&rel=0&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(window.location.origin);
+    const recordOpen = () => {
       if (openedRef.current) return;
       openedRef.current = true;
       send('open', 0);
     };
-    iframeRef.current?.addEventListener('load', onFrameLoaded);
+    const mountFallbackIframe = () => {
+      if (cancelled || !playerMountRef.current) return;
+      const iframe = document.createElement('iframe');
+      iframe.title = videoRef.current.title || 'YouTube video';
+      iframe.src = playerUrl;
+      iframe.className = 'h-full w-full border-0';
+      iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+      iframe.allowFullscreen = true;
+      iframe.addEventListener('load', recordOpen, { once: true });
+      playerMountRef.current.replaceChildren(iframe);
+    };
 
     loadYouTubeIframeApi().then(api => {
-      if (cancelled || !iframeRef.current) return;
-      playerRef.current = new api.Player(iframeRef.current, {
+      if (cancelled || !playerMountRef.current) return;
+      playerRef.current = new api.Player(playerMountRef.current, {
+        videoId: videoRef.current.videoId,
+        playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: window.location.origin },
         events: {
+          onReady: recordOpen,
+          onError: () => {
+            playerRef.current?.destroy();
+            playerRef.current = null;
+            mountFallbackIframe();
+          },
           onStateChange: event => {
             if (event.data === api.PlayerState.PLAYING) {
               if (!playingRef.current) {
@@ -215,13 +244,12 @@ export const YouTubeTrackedPlayer: React.FC<{
         },
       });
     }).catch(() => {
-      // The iframe still plays normally if the monitoring API is blocked by a browser or network filter.
-      // The 'open' event is still recorded by the iframe load handler.
+      // Fall back to a plain iframe if the monitoring API is blocked by a browser or network filter.
+      mountFallbackIframe();
     });
 
     return () => {
       cancelled = true;
-      iframeRef.current?.removeEventListener('load', onFrameLoaded);
       if (progressTimerRef.current !== null) {
         window.clearInterval(progressTimerRef.current);
         progressTimerRef.current = null;
@@ -232,22 +260,9 @@ export const YouTubeTrackedPlayer: React.FC<{
     };
   }, [video.videoId, accessChecking, blocked, accessError]);
 
-  const playerUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(video.videoId) +
-    '?autoplay=1&controls=1&rel=0&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(window.location.origin);
-
-  if (accessChecking) return <div className={className + ' flex items-center justify-center bg-black text-xs text-slate-300'}>Checking video permissions…</div>;
+remove iframe url render  if (accessChecking) return <div className={className + ' flex items-center justify-center bg-black text-xs text-slate-300'}>Checking video permissions…</div>;
   if (accessError) return <div className={className + ' flex items-center justify-center bg-[#101827] p-6 text-center text-xs text-amber-100'}>{accessError}</div>;
   if (blocked) return <div className={className + ' flex flex-col items-center justify-center gap-2 bg-[#101827] p-6 text-center text-white'}><span className="text-sm font-semibold">Video blocked by YouSound</span><span className="max-w-sm text-xs leading-5 text-slate-300">{blockMessage || 'This video was blocked by YouSound safety screening. It cannot be played here.'}</span></div>
 
-  return (
-    <iframe
-      ref={iframeRef}
-      title={video.title}
-      src={playerUrl}
-      className={className}
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-      referrerPolicy="strict-origin-when-cross-origin"
-      allowFullScreen
-    />
-  );
+  return <div ref={playerMountRef} className={className} />;
 };
