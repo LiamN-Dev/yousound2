@@ -96,13 +96,10 @@ export const YouTubeTrackedPlayer: React.FC<{
   const [accessError, setAccessError] = React.useState('');
   const playerMountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
-  const videoRef = useRef(video);
   const openedRef = useRef(false);
   const playingRef = useRef(false);
   const lastTickRef = useRef(0);
   const progressTimerRef = useRef<number | null>(null);
-
-  videoRef.current = video;
 
   useEffect(() => {
     let active = true;
@@ -144,6 +141,7 @@ export const YouTubeTrackedPlayer: React.FC<{
   useEffect(() => {
     if (accessChecking || blocked || accessError) return;
     let cancelled = false;
+    const trackedVideo = video;
     openedRef.current = false;
     playingRef.current = false;
     lastTickRef.current = 0;
@@ -152,7 +150,7 @@ export const YouTubeTrackedPlayer: React.FC<{
     playerMountRef.current?.replaceChildren();
 
     const send = (event: WatchEventName, watchedSeconds = 0, keepalive = false) => {
-      const current = videoRef.current;
+      const current = trackedVideo;
       void fetch('/api/youtube-mode/watch-event', {
         method: 'POST',
         credentials: 'same-origin',
@@ -177,7 +175,7 @@ export const YouTubeTrackedPlayer: React.FC<{
           setBlocked(true);
           setBlockMessage(data.accountLocked
             ? 'Your account is now locked after exceeding the configured weekly YouTube warning threshold. An administrator has been notified.'
-            : (data.warningMessage || 'This video was blocked. This is your first safety warning this week; another confirmed violation this week will lock your account.'));
+            : (data.warningMessage || 'This video was blocked by safety screening. This warning counts toward the configured weekly allowance; further confirmed violations after that allowance can lock your account.'));
         }
       }).catch(() => undefined);
     };
@@ -191,17 +189,17 @@ export const YouTubeTrackedPlayer: React.FC<{
       if (event !== 'progress') playingRef.current = false;
     };
 
-    const playerUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoRef.current.videoId) +
+    const playerUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(trackedVideo.videoId) +
       '?autoplay=1&controls=1&rel=0&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(window.location.origin);
     const recordOpen = () => {
-      if (openedRef.current) return;
+      if (cancelled || openedRef.current) return;
       openedRef.current = true;
       send('open', 0);
     };
     const mountFallbackIframe = () => {
       if (cancelled || !playerMountRef.current) return;
       const iframe = document.createElement('iframe');
-      iframe.title = videoRef.current.title || 'YouTube video';
+      iframe.title = trackedVideo.title || 'YouTube video';
       iframe.src = playerUrl;
       iframe.className = 'h-full w-full border-0';
       iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
@@ -214,16 +212,18 @@ export const YouTubeTrackedPlayer: React.FC<{
     loadYouTubeIframeApi().then(api => {
       if (cancelled || !playerMountRef.current) return;
       playerRef.current = new api.Player(playerMountRef.current, {
-        videoId: videoRef.current.videoId,
+        videoId: trackedVideo.videoId,
         playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: window.location.origin },
         events: {
           onReady: recordOpen,
           onError: () => {
+            if (cancelled) return;
             playerRef.current?.destroy();
             playerRef.current = null;
             mountFallbackIframe();
           },
           onStateChange: event => {
+            if (cancelled) return;
             if (event.data === api.PlayerState.PLAYING) {
               if (!playingRef.current) {
                 playingRef.current = true;
