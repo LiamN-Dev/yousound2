@@ -120,8 +120,9 @@ export const LegacyChatHub: React.FC = () => {
           setActiveThreadId(thrs[0].id);
         }
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error('Failed to load chat data:', e);
+      setSendError(e?.message || 'Chat data could not be loaded.');
     }
   }, [currentUser, isAdmin, adminViewMode, activeThreadId]);
 
@@ -131,8 +132,10 @@ export const LegacyChatHub: React.FC = () => {
     try {
       const msgs = await storage.getChatMessages(activeThreadId);
       setMessages(msgs);
-    } catch (e) {
+      setSendError(null);
+    } catch (e: any) {
       console.error('Failed to load messages:', e);
+      setSendError(e?.message || 'This conversation could not be loaded.');
     }
   }, [activeThreadId]);
 
