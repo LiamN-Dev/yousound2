@@ -2016,16 +2016,11 @@ class StorageService {
 
   // --- Chat System Service Methods ---
   async getChatRequests(userId?: string): Promise<ChatRequest[]> {
-    try {
-      const url = userId ? `/api/chat/requests?userId=${encodeURIComponent(userId)}` : '/api/chat/requests';
-      const res = await fetch(url);
-      const ct = res.headers.get('content-type') || '';
-      if (res.ok && ct.includes('application/json')) {
-        const data = await res.json();
-        return data.requests || [];
-      }
-    } catch (_) {}
-    return [];
+    const url = userId ? `/api/chat/requests?userId=${encodeURIComponent(userId)}` : '/api/chat/requests';
+    const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Could not load chat requests (HTTP ${res.status}).`);
+    return Array.isArray(data.requests) ? data.requests : [];
   }
 
   async createChatRequest(
@@ -2086,16 +2081,11 @@ class StorageService {
   }
 
   async getChatThreads(userId?: string): Promise<ChatThread[]> {
-    try {
-      const url = userId ? `/api/chat/threads?userId=${encodeURIComponent(userId)}` : '/api/chat/threads';
-      const res = await fetch(url);
-      const ct = res.headers.get('content-type') || '';
-      if (res.ok && ct.includes('application/json')) {
-        const data = await res.json();
-        return data.threads || [];
-      }
-    } catch (_) {}
-    return [];
+    const url = userId ? `/api/chat/threads?userId=${encodeURIComponent(userId)}` : '/api/chat/threads';
+    const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Could not load conversations (HTTP ${res.status}).`);
+    return Array.isArray(data.threads) ? data.threads : [];
   }
 
   async forceStartChatThread(
@@ -2200,9 +2190,10 @@ class StorageService {
 
   async deleteChatMessage(msgId: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const res = await fetch(`/api/chat/messages/${encodeURIComponent(msgId)}`, { method: 'DELETE' });
-      if (res.ok) return { success: true };
-      return { success: false, error: 'Failed to delete message' };
+      const res = await fetch(`/api/chat/messages/${encodeURIComponent(msgId)}`, { method: 'DELETE', credentials: 'same-origin' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) return { success: true };
+      return { success: false, error: data.error || 'Failed to delete message' };
     } catch (e: any) {
       return { success: false, error: e.message || 'Network error' };
     }
