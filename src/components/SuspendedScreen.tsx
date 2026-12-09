@@ -261,7 +261,7 @@ remove delete from restricted appeal UI  const formatMessageTime = (dateStr?: st
                     >
                       <div className="text-[10px] font-bold opacity-75 mb-0.5 flex items-center justify-between gap-3">
                         <span>{isMe ? 'You' : 'Administrator'}</span>
-remove impossible delete action                      </div>
+                      </div>
                       <p className="break-words">{m.content}</p>
                     </div>
                     <span className="text-[9px] text-slate-400 mt-0.5 px-1">
