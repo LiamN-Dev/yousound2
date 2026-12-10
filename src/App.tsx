@@ -43,6 +43,7 @@ import { BetterStackAnnouncement } from './components/BetterStackAnnouncement';
 import { CosmicHero } from './components/CosmicHero';
 import { CosmicBackdrop } from './components/CosmicBackdrop';
 import { CosmicCursorAura } from './components/CosmicCursorAura';
+import { PremiumAICompanion } from './components/PremiumAICompanion';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 const MainAppContent: React.FC = () => {
@@ -50,7 +51,7 @@ const MainAppContent: React.FC = () => {
   const { currentUser, maintenanceState, isAdmin, bannerConfig } = useAuth();
   const { allSongs, adminAllSongs, spotlightConfig, bulkUpdateSongs, refreshSongLibrary, updateSong } = useAudio();
   const christmasMode = !!currentUser?.christmasMode;
-  const isDesignBeta = isAdmin || currentUser?.redesignBetaEnabled === true;
+  const isDesignBeta = true; // Premium Orbit redesign is now the default experience for every account.
   const [spotlightClock, setSpotlightClock] = useState(Date.now());
   useEffect(() => { const timer = window.setInterval(() => setSpotlightClock(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
   const spotlightActive = spotlightConfig.enabled
@@ -460,6 +461,7 @@ const MainAppContent: React.FC = () => {
       {/* One bundled catch-up alert for song, chat, feature and bug updates after login */}
       <LoginActivityDigest />
       <AIAnswerNotifier enabled={!!currentUser && (isAdmin || currentUser.aiBetaEnabled === true)} onOpenAI={() => { setOpenChatAssistantRequest(value => value + 1); setActiveTab('chat'); }} />
+      <PremiumAICompanion onOpen={() => { setOpenChatAssistantRequest(value => value + 1); setActiveTab('chat'); }} />
 
       {/* Edit Song Modal from Uploader */}
       {uploaderEditSong && (
@@ -530,7 +532,7 @@ const AppRouteContent: React.FC = () => {
           onClick={returnToPeriodicTable}
           title="Return to the periodic table"
           aria-label="Return to the periodic table"
-          className="fixed bottom-24 right-4 z-[160] inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-slate-950/95 px-4 py-3 text-xs font-semibold text-cyan-100 shadow-[0_12px_40px_rgba(0,0,0,.45)] backdrop-blur-xl transition hover:border-cyan-200/60 hover:bg-cyan-950 focus:outline-none focus:ring-2 focus:ring-cyan-300"
+          className="ys-periodic-fab"
         >
           <Atom size={16} />
           <span>Periodic Table</span>

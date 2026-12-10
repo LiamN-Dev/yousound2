@@ -91,7 +91,7 @@ export const LoginGate: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center p-4 bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="ys-login-page min-h-screen relative flex items-center justify-center p-4 bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 transition-colors">
       {/* Subtle Studio Glow in Dark Mode */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none z-0 hidden dark:block">
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[350px] bg-blue-600/[0.08] rounded-full blur-[140px]" />
@@ -110,13 +110,13 @@ export const LoginGate: React.FC = () => {
       </div>
 
       {/* Main Authentication Card */}
-      <div className="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl dark:shadow-2xl">
+      <div className="ys-login-card relative z-10 w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl dark:shadow-2xl">
         {/* Brand Banner */}
         <div className="text-center pb-6 border-b border-slate-100 dark:border-slate-800">
           <div className="w-14 h-14 rounded-2xl bg-blue-600/10 dark:bg-blue-600/20 border border-blue-600/20 dark:border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400 mx-auto mb-3 shadow-xs">
             <Music2 className="w-7 h-7" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-display">
+          <h1 className="ys-login-title text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-display">
             YouSong
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
