@@ -67,13 +67,13 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ o
     if (next >= 5) onEnterYouSound();
   };
 
-  return <div className="min-h-screen overflow-x-hidden bg-[#07111f] text-slate-100">
+  return <div className="ys-periodic-page min-h-screen overflow-x-hidden bg-[#07111f] text-slate-100">
     <div className="pointer-events-none fixed inset-0 opacity-70" style={{background:'radial-gradient(circle at 18% 8%,rgba(14,165,233,.13),transparent 32rem),radial-gradient(circle at 85% 90%,rgba(139,92,246,.12),transparent 34rem)'}} />
     <div className="relative mx-auto flex min-h-screen max-w-[1720px] flex-col px-4 py-6 sm:px-7 lg:px-10">
       <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-200"><Atom size={23}/></div>
-          <div><div className="text-[10px] font-bold uppercase tracking-[.28em] text-cyan-300/75">Learn AI Studio</div><h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">Interactive Periodic Table</h1></div>
+          <div><div className="text-[10px] font-bold uppercase tracking-[.28em] text-cyan-300/75">YOUSOUND SCIENCE</div><h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">Periodic Table of Elements</h1></div>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-slate-400"><span className="h-2 w-2 rounded-full bg-emerald-400"/>{elements.length} elements · Reference guide</div>
       </header>
@@ -113,7 +113,7 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ o
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[.06] pt-3 text-[10px] text-slate-500"><span>Groups 1–18 · Periods 1–7 · {visibleElements.length} of 118 elements shown</span><span>Scroll horizontally on smaller screens</span></div>
       </section>
-      <footer className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-6 text-[10px] text-slate-600"><span>Learn AI Studio · Chemistry Reference</span><span>Atomic masses are rounded reference values.</span></footer>
+      <footer className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-6 text-[10px] text-slate-600"><span>YouSound Science · Chemistry Reference</span><span>Atomic masses are rounded reference values.</span></footer>
     </div>
 
     <AnimatePresence>
