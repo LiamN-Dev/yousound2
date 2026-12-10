@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Atom, FlaskConical, X } from 'lucide-react';
+import { Atom, FlaskConical, X, Search, SlidersHorizontal } from 'lucide-react';
 
 type Family = 'alkali metal' | 'alkaline earth metal' | 'transition metal' | 'post-transition metal' | 'metalloid' | 'reactive nonmetal' | 'noble gas' | 'lanthanide' | 'actinide' | 'unknown';
 type Element = { n: number; s: string; name: string; mass: string; family: Family; group: number; period: number; row: number };
@@ -52,6 +52,13 @@ const categories = Object.keys(familyStyle) as Family[];
 export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ onEnterYouSound }) => {
   const [selected,setSelected] = useState<Element|null>(null);
   const [hTaps,setHTaps] = useState(0);
+  const [elementQuery,setElementQuery] = useState('');
+  const [familyFilter,setFamilyFilter] = useState<Family|'all'>('all');
+  const visibleElements = elements.filter(element => {
+    const query = elementQuery.trim().toLowerCase();
+    const matchesQuery = !query || element.name.toLowerCase().includes(query) || element.s.toLowerCase().includes(query) || String(element.n) === query;
+    return matchesQuery && (familyFilter === 'all' || element.family === familyFilter);
+  });
   const close = () => { setSelected(null); setHTaps(0); };
   const open = (e:Element) => { setSelected(e); setHTaps(0); };
   const tapH = () => {
@@ -76,6 +83,18 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ o
         <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.035] px-3 py-2 text-xs text-slate-400"><FlaskConical size={15} className="text-cyan-300"/>Chemistry reference</div>
       </section>
 
+      <section className="mb-4 grid gap-3 rounded-2xl border border-white/10 bg-[#0b1929]/65 p-3 backdrop-blur-xl sm:grid-cols-[minmax(0,1fr)_250px] sm:p-4">
+        <label className="flex min-h-11 items-center gap-3 rounded-xl border border-sky-300/15 bg-slate-950/55 px-3 text-sky-200 focus-within:border-cyan-300/55 focus-within:ring-2 focus-within:ring-cyan-300/10">
+          <Search size={16}/><input value={elementQuery} onChange={event=>setElementQuery(event.target.value)} placeholder="Find an element by name, symbol, or atomic number..." aria-label="Search elements" className="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-500"/>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-300/15 bg-slate-950/55 px-3 text-slate-400">
+          <SlidersHorizontal size={15}/><span className="text-[10px] uppercase tracking-wider">Family</span>
+          <select value={familyFilter} onChange={event=>setFamilyFilter(event.target.value as Family|'all')} aria-label="Filter by element family" className="min-w-0 flex-1 bg-transparent text-xs capitalize text-white outline-none">
+            <option value="all">All families</option>{categories.map(category=><option key={category} value={category}>{category}</option>)}
+          </select>
+        </label>
+      </section>
+
       <section className="rounded-3xl border border-white/10 bg-[#0b1929]/80 p-3 shadow-2xl shadow-black/20 backdrop-blur-xl sm:p-5">
         <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-[10px] text-slate-400">
           {categories.map(c=><span key={c} className="flex items-center gap-1.5 capitalize"><span className={'h-2 w-2 rounded-sm border '+familyStyle[c].split(' ')[0]}/>{c}</span>)}
@@ -86,13 +105,13 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ o
             <div className="grid grid-cols-[repeat(18,minmax(0,1fr))] grid-rows-[repeat(9,minmax(64px,auto))] gap-1.5">
               <div className="flex items-center justify-center rounded-xl border border-fuchsia-300/15 bg-fuchsia-500/[.045] text-center text-[9px] font-semibold uppercase tracking-wider text-fuchsia-200/70" style={{gridColumn:'1 / span 3',gridRow:8}}>Lanthanides</div>
               <div className="flex items-center justify-center rounded-xl border border-amber-300/15 bg-amber-500/[.045] text-center text-[9px] font-semibold uppercase tracking-wider text-amber-200/70" style={{gridColumn:'1 / span 3',gridRow:9}}>Actinides</div>
-              {elements.map(e=><button key={e.n} type="button" onClick={()=>open(e)} style={{gridColumn:e.group,gridRow:e.row}} className={'group relative flex min-w-0 flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition duration-150 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 '+familyStyle[e.family]} title={e.name+' · '+e.n}>
+              {visibleElements.map(e=><button key={e.n} type="button" onClick={()=>open(e)} style={{gridColumn:e.group,gridRow:e.row}} className={'group relative flex min-w-0 flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition duration-150 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 '+familyStyle[e.family]} title={e.name+' · '+e.n}>
                 <span className="absolute left-1 top-1 text-[8px] leading-none opacity-75">{e.n}</span><span className="mt-1 text-base font-bold leading-tight sm:text-lg">{e.s}</span><span className="mt-0.5 max-w-full truncate text-[8px] leading-tight sm:text-[9px]">{e.name}</span><span className="mt-0.5 hidden text-[8px] opacity-65 xl:block">{e.mass}</span>
               </button>)}
             </div>
           </div>
         </div>
-        <div className="mt-2 flex items-center justify-between border-t border-white/[.06] pt-3 text-[10px] text-slate-500"><span>Groups 1–18 · Periods 1–7</span><span>Scroll horizontally on smaller screens</span></div>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/[.06] pt-3 text-[10px] text-slate-500"><span>Groups 1–18 · Periods 1–7 · {visibleElements.length} of 118 elements shown</span><span>Scroll horizontally on smaller screens</span></div>
       </section>
       <footer className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-6 text-[10px] text-slate-600"><span>Learn AI Studio · Chemistry Reference</span><span>Atomic masses are rounded reference values.</span></footer>
     </div>
@@ -110,11 +129,14 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ o
             </div>
             <div className="min-w-0 flex-1 pt-1">
               <div className="text-[10px] font-bold uppercase tracking-[.24em] text-cyan-300/75">Element profile</div><h2 className="mt-2 text-3xl font-semibold tracking-tight">{selected.name}</h2><p className="mt-3 text-sm leading-6 text-slate-300">{description(selected)}</p>
-              <div className="mt-5 grid grid-cols-2 gap-3">
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-[9px] uppercase tracking-wider text-slate-500">Atomic number</div><div className="mt-1 text-xl font-semibold tabular-nums">{selected.n}</div></div>
                 <div className="rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-[9px] uppercase tracking-wider text-slate-500">Atomic mass</div><div className="mt-1 text-xl font-semibold tabular-nums">{selected.mass}</div></div>
                 <div className="rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-[9px] uppercase tracking-wider text-slate-500">Family</div><div className="mt-1 text-sm font-semibold capitalize">{selected.family}</div></div>
                 <div className="rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-[9px] uppercase tracking-wider text-slate-500">State at room temperature</div><div className="mt-1 text-sm font-semibold">{phase(selected.n)}</div></div>
+                <div className="rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-[9px] uppercase tracking-wider text-slate-500">Protons</div><div className="mt-1 text-xl font-semibold tabular-nums">{selected.n}</div></div>
+                <div className="rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-[9px] uppercase tracking-wider text-slate-500">Electrons · neutral atom</div><div className="mt-1 text-xl font-semibold tabular-nums">{selected.n}</div></div>
+                <div className="rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-[9px] uppercase tracking-wider text-slate-500">Approx. neutrons</div><div className="mt-1 text-xl font-semibold tabular-nums">{Math.max(0, Math.round(Number(selected.mass)) - selected.n)}</div></div>
               </div>
             </div>
           </div>
