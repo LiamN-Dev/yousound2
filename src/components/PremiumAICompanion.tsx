@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Sparkles, X } from 'lucide-react';
+import { Bot, Sparkles } from 'lucide-react';
 
 interface PremiumAICompanionProps {
   onOpen: () => void;
