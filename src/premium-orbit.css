@@ -249,3 +249,77 @@ html.dark .ys-app-shell {
   .ys-ai-orb-halo { animation: none !important; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+
+/* Standalone chemistry portal and authentication inherit the same visual language. */
+.ys-periodic-page {
+  position: relative;
+  isolation: isolate;
+  color: #eef6ff !important;
+  background:
+    radial-gradient(ellipse at 5% 12%, rgba(35, 130, 255, .2), transparent 34rem),
+    radial-gradient(ellipse at 92% 88%, rgba(48, 212, 226, .1), transparent 34rem),
+    #050a16 !important;
+}
+.ys-periodic-page::before {
+  content: "";
+  position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .32;
+  background-image: radial-gradient(rgba(183, 218, 255, .8) .7px, transparent .9px);
+  background-size: 57px 57px;
+  mask-image: linear-gradient(to bottom, black, transparent 92%);
+}
+.ys-periodic-page header { border-color: rgba(123, 183, 245, .14); }
+.ys-periodic-page section.rounded-3xl,
+.ys-periodic-page section.rounded-2xl {
+  border-color: rgba(124, 183, 245, .2) !important;
+  background-color: rgba(9, 20, 39, .68) !important;
+  box-shadow: 0 22px 60px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.045);
+  backdrop-filter: blur(24px) saturate(1.25);
+}
+.ys-periodic-page input, .ys-periodic-page select {
+  color: #f4f8ff !important;
+  color-scheme: dark;
+}
+.ys-periodic-page input::placeholder { color: rgba(164, 188, 220, .52) !important; }
+.ys-periodic-page button:focus-visible { outline: 2px solid #5edeea; outline-offset: 2px; }
+.ys-periodic-page .grid button {
+  min-height: 66px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 4px 14px rgba(0,0,0,.12);
+}
+.ys-periodic-page .grid button:hover { filter: brightness(1.2); }
+.ys-periodic-page footer { color: rgba(157, 182, 216, .58) !important; }
+
+.ys-login-page {
+  overflow: hidden;
+  color: #f2f7ff !important;
+  background:
+    radial-gradient(ellipse at 12% 20%, rgba(34, 131, 255, .22), transparent 34rem),
+    radial-gradient(ellipse at 88% 80%, rgba(43, 212, 221, .12), transparent 31rem),
+    #050914 !important;
+}
+.ys-login-page::before {
+  content: "";
+  position: fixed; inset: 0; pointer-events: none; opacity: .34;
+  background-image: radial-gradient(rgba(188, 220, 255, .78) .7px, transparent .9px);
+  background-size: 59px 59px;
+  mask-image: linear-gradient(to bottom, black, transparent 90%);
+}
+.ys-login-card {
+  border: 1px solid rgba(126, 190, 255, .25) !important;
+  border-radius: 30px !important;
+  color: #edf5ff !important;
+  background: rgba(9, 20, 39, .76) !important;
+  box-shadow: 0 30px 90px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08) !important;
+  backdrop-filter: blur(32px) saturate(1.45) !important;
+}
+.ys-login-card .border-slate-100, .ys-login-card .border-slate-200, .ys-login-card .dark\:border-slate-800 { border-color: rgba(132, 184, 245, .16) !important; }
+.ys-login-card .bg-slate-50, .ys-login-card .dark\:bg-slate-950, .ys-login-card .dark\:bg-slate-800 {
+  background: rgba(2, 10, 23, .6) !important;
+}
+.ys-login-card label, .ys-login-card .text-slate-700, .ys-login-card .dark\:text-slate-300 { color: #d8e8fc !important; }
+.ys-login-card .text-slate-500, .ys-login-card .dark\:text-slate-400 { color: #91a9c9 !important; }
+.ys-login-card input, .ys-login-card textarea { color: #f3f8ff !important; border-color: rgba(130, 181, 239, .2) !important; }
+.ys-login-card input::placeholder, .ys-login-card textarea::placeholder { color: rgba(171, 194, 225, .46) !important; }
+.ys-login-card .ys-login-title { color: #f5f9ff !important; }
+.ys-login-card button.bg-blue-600 { background: linear-gradient(110deg, #5aaeff, #40d9d8) !important; color: #061426 !important; }
+.ys-login-page > .absolute button { border-color: rgba(133, 186, 245, .2) !important; background: rgba(13, 31, 55, .75) !important; color: #cfe8ff !important; }
