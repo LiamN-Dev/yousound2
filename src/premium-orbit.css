@@ -102,7 +102,7 @@ html.dark .ys-app-shell {
 .ys-cosmic-sidebar {
   position: fixed !important;
   z-index: 75 !important;
-  top: auto !important; bottom: 18px !important; left: 50% !important; right: auto !important;
+  top: auto !important; bottom: 98px !important; left: 50% !important; right: auto !important;
   width: auto !important; max-width: calc(100vw - 28px) !important; height: auto !important;
   transform: translateX(-50%);
   flex-direction: row !important; align-items: center !important;
@@ -175,7 +175,7 @@ html.dark .ys-app-shell {
 
 .ys-periodic-fab {
   position: fixed !important; z-index: 160 !important;
-  right: 22px !important; bottom: 104px !important;
+  right: 22px !important; bottom: 164px !important;
   display: inline-flex !important; align-items: center !important; gap: 9px !important;
   padding: 12px 16px !important; border-radius: 18px !important;
   border: 1px solid rgba(105, 203, 255, .36) !important;
@@ -225,24 +225,24 @@ html.dark .ys-app-shell {
   .ys-command-request { width: 38px; min-width: 38px; padding: 0 !important; }
   .ys-account-button { padding: 4px !important; min-width: 38px; }
   .ys-command-icon { width: 36px !important; min-width: 36px; }
-  .ys-cosmic-sidebar { bottom: 10px !important; width: calc(100% - 16px) !important; max-width: calc(100% - 16px) !important; padding: 6px !important; border-radius: 18px !important; }
+   .ys-cosmic-sidebar { bottom: 91px !important; width: calc(100% - 16px) !important; max-width: calc(100% - 16px) !important; padding: 6px !important; border-radius: 18px !important; }
   .ys-sidebar-nav { width: 100%; justify-content: space-around !important; gap: 1px !important; }
   .ys-sidebar-item { min-width: 0 !important; flex: 1 1 0 !important; padding: 5px 2px !important; min-height: 47px !important; }
   .ys-nav-label { font-size: 8px !important; max-width: 100% !important; }
   .ys-main-content { padding-top: 88px !important; padding-left: 12px !important; padding-right: 12px !important; padding-bottom: 90px !important; }
-  .ys-ai-companion { right: 13px; top: auto; bottom: 100px; }
+  .ys-ai-companion { right: 13px; top: 42%; bottom: auto; }
   .ys-ai-orb-button { width: 56px; height: 56px; }
   .ys-ai-orb-core { width: 43px; height: 43px; }
   .ys-ai-companion-label { font-size: 8px; }
   .ys-ai-companion-hint { right: 66px; width: 175px; }
-  .ys-periodic-fab { right: 12px !important; bottom: 174px !important; padding: 10px 12px !important; }
+   .ys-periodic-fab { right: 12px !important; bottom: 158px !important; padding: 10px 12px !important; }
 }
 @media (max-width: 520px) {
   .ys-brand-lockup { min-width: 34px !important; }
   .ys-brand-words { display: none !important; }
   .ys-command-actions { gap: 4px !important; }
   .ys-command-icon { display: none !important; }
-  .ys-ai-companion { bottom: 101px; right: 9px; }
+  .ys-ai-companion { top: 42%; bottom: auto; right: 9px; }
   .ys-ai-companion-hint { right: 60px; }
 }
 @media (prefers-reduced-motion: reduce) {
