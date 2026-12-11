@@ -112,7 +112,7 @@ body::before {
 .ys-cosmic-sidebar {
   position: fixed !important; z-index: 80 !important;
   top: 50% !important; bottom: auto !important; left: 18px !important; right: auto !important;
-  width: 84px !important; height: auto !important; max-height: calc(100vh - 170px) !important;
+  width: 84px !important; height: auto !important; max-height: calc(100vh - 260px) !important;
   transform: translateY(-50%) !important;
   display: flex !important; flex-direction: column !important; align-items: center !important;
   gap: 10px !important; padding: 13px 9px !important;
@@ -172,6 +172,19 @@ body::before {
 .ys-app-shell input::placeholder, .ys-app-shell textarea::placeholder { color: rgba(166,201,207,.44) !important; }
 .ys-app-shell button { transition-timing-function: cubic-bezier(.2,.8,.2,1); }
 .ys-app-shell button:focus-visible, .ys-periodic-fab:focus-visible, .ys-ai-orb-button:focus-visible { outline: 2px solid #83e5e1 !important; outline-offset: 3px !important; }
+
+/* Unified action color: cool cyan instead of the legacy blue/indigo buttons. */
+.ys-app-shell .bg-blue-600, .ys-app-shell .bg-indigo-600, .ys-app-shell .bg-cyan-600 {
+  color: #08242a !important;
+  background-image: linear-gradient(120deg, #a8eee8, #65cbd0) !important;
+  background-color: #79d8d5 !important;
+  box-shadow: 0 9px 25px rgba(62,181,184,.17) !important;
+}
+.ys-app-shell .hover\\:bg-blue-500:hover, .ys-app-shell .hover\\:bg-indigo-500:hover, .ys-app-shell .hover\\:bg-cyan-500:hover {
+  background-image: linear-gradient(120deg, #c4f5ef, #83dfe0) !important;
+}
+.ys-app-shell .text-blue-600, .ys-app-shell .text-blue-500, .ys-app-shell .text-indigo-600, .ys-app-shell .text-cyan-600 { color: #6fcfcf !important; }
+.ys-app-shell .border-blue-500, .ys-app-shell .border-indigo-500, .ys-app-shell .border-cyan-500 { border-color: rgba(115,220,218,.42) !important; }
 
 /* Reworked geometric hero */
 .ys-cosmic-hero {
