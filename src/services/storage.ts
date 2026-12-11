@@ -168,6 +168,9 @@ class StorageService {
       if (!data.success || !data.user) return;
       const updated = data.user;
       if (
+        updated.role !== current.role ||
+        updated.username !== current.username ||
+        updated.temporaryPasswordAssigned !== current.temporaryPasswordAssigned ||
         updated.isSuspended !== current.isSuspended ||
         updated.isLocked !== current.isLocked ||
         updated.accountLockReason !== current.accountLockReason ||
@@ -193,12 +196,13 @@ class StorageService {
 
   public async syncWithServer() {
     try {
+      const isAdmin = this.getCurrentSessionUser()?.role === 'admin';
       const [songsRes, plRes, reqRes, popRes, userRes, bannerRes, maintRes, autoTagsRes, spotlightRes] = await Promise.allSettled([
         fetch('/api/songs'),
         fetch('/api/playlists'),
         fetch('/api/requests'),
         fetch('/api/popups'),
-        fetch('/api/users'),
+        isAdmin ? fetch('/api/users', { credentials: 'same-origin' }) : Promise.resolve(null),
         fetch('/api/banner'),
         fetch('/api/maintenance'),
         fetch('/api/settings/auto-tags'),
@@ -256,7 +260,7 @@ class StorageService {
         }
       }
 
-      if (userRes.status === 'fulfilled' && userRes.value.ok) {
+      if (userRes.status === 'fulfilled' && userRes.value && userRes.value.ok) {
         const data = await userRes.value.json();
         if (Array.isArray(data.users)) {
           this.users = data.users;
@@ -300,46 +304,12 @@ class StorageService {
       const current = this.getCurrentSessionUser();
       if (current) {
         try {
-          const [favRes, meRes] = await Promise.allSettled([
-            fetch(`/api/favorites/${encodeURIComponent(current.id)}`),
-            fetch(`/api/auth/me/${encodeURIComponent(current.id)}`),
-          ]);
-          if (favRes.status === 'fulfilled' && favRes.value.ok) {
-            const data = await favRes.value.json();
+          const favRes = await fetch(`/api/favorites/${encodeURIComponent(current.id)}`, { credentials: 'same-origin' });
+          if (favRes.ok) {
+            const data = await favRes.json();
             if (Array.isArray(data.favorites)) {
               this.favorites[current.id] = data.favorites;
               this.saveFavorites();
-            }
-          }
-          if (meRes.status === 'fulfilled' && meRes.value.status === 401) {
-            // The server no longer recognises this login (expired, or from before the security update)
-            this.setCurrentSessionUser(null);
-            this.notify();
-            return;
-          }
-          if (meRes.status === 'fulfilled' && meRes.value.ok) {
-            const meData = await meRes.value.json();
-            if (meData.success && meData.user) {
-              const updated = meData.user;
-              if (
-                updated.isApproved !== current.isApproved ||
-                updated.role !== current.role ||
-                updated.username !== current.username ||
-                updated.temporaryPasswordAssigned !== current.temporaryPasswordAssigned ||
-                updated.chatBlocked !== current.chatBlocked ||
-                updated.chatTrusted !== current.chatTrusted ||
-                updated.isSuspended !== current.isSuspended ||
-                updated.isLocked !== current.isLocked ||
-                updated.christmasMode !== current.christmasMode ||
-                updated.gamesEnabled !== current.gamesEnabled ||
-        updated.aiBetaEnabled !== current.aiBetaEnabled ||
-        updated.redesignBetaEnabled !== current.redesignBetaEnabled ||
-                updated.colorAccent !== current.colorAccent ||
-                updated.dailyListenLimit !== current.dailyListenLimit ||
-                updated.suspendedReason !== current.suspendedReason
-              ) {
-                this.setCurrentSessionUser({ ...current, ...updated });
-              }
             }
           }
         } catch {}
