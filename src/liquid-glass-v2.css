@@ -1,0 +1,316 @@
+/* YouSound2 — additive liquid-glass finish.
+   App-only selectors. The PeriodicTableGate and its Mercury key are intentionally untouched. */
+:root {
+  --ys-glass-edge: rgba(119, 225, 212, .24);
+  --ys-glass-edge-hot: rgba(153, 246, 226, .5);
+  --ys-glass-deep: rgba(5, 22, 28, .86);
+  --ys-glass-surface: rgba(10, 33, 39, .76);
+  --ys-glass-highlight: rgba(238, 255, 250, .1);
+  --ys-mint: #93e6d6;
+}
+
+/* A floating command bar, not a full-width flat header. */
+.ys-commandbar {
+  position: fixed !important;
+  top: 14px !important;
+  left: 50% !important;
+  z-index: 100 !important;
+  width: min(1580px, calc(100% - 36px)) !important;
+  transform: translateX(-50%) !important;
+  overflow: hidden;
+  border: 1px solid var(--ys-glass-edge) !important;
+  border-radius: 23px !important;
+  background: linear-gradient(132deg, rgba(11, 38, 43, .86), rgba(4, 19, 25, .88)) !important;
+  box-shadow: 0 22px 64px rgba(0,0,0,.34), inset 0 1px 0 var(--ys-glass-highlight), inset 0 -1px 0 rgba(103, 218, 204, .05) !important;
+  backdrop-filter: blur(32px) saturate(1.55) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(1.55) !important;
+}
+.ys-commandbar::after {
+  opacity: .85 !important;
+  background: linear-gradient(90deg, transparent, rgba(143, 240, 221, .72), rgba(67, 189, 188, .36), transparent) !important;
+}
+.ys-commandbar-inner { min-height: 70px !important; }
+.ys-brand-lockup { min-width: 175px !important; }
+.ys-brand-symbol {
+  border-radius: 15px !important;
+  border-color: rgba(153, 244, 226, .48) !important;
+  color: #b9f5e7 !important;
+  background: radial-gradient(circle at 28% 18%, rgba(146, 245, 221, .38), rgba(12, 63, 67, .9) 72%) !important;
+  box-shadow: 0 0 27px rgba(64, 194, 171, .18), inset 0 1px 0 rgba(247,255,251,.2) !important;
+}
+.ys-brand-name { letter-spacing: .04em !important; }
+.ys-brand-name span { color: #8fe7d7 !important; }
+.ys-brand-subtitle { color: rgba(183, 223, 216, .58) !important; letter-spacing: .14em !important; }
+.ys-global-search {
+  height: 44px !important;
+  border-radius: 15px !important;
+  border-color: rgba(129, 220, 208, .19) !important;
+  color: #8ee4d4 !important;
+  background: rgba(1, 13, 18, .52) !important;
+}
+.ys-global-search:focus-within {
+  border-color: var(--ys-glass-edge-hot) !important;
+  box-shadow: 0 0 0 3px rgba(86, 208, 184, .1), 0 0 28px rgba(62, 181, 166, .12) !important;
+}
+.ys-global-search input { color: #f0fffa !important; }
+.ys-global-search input::placeholder { color: rgba(176, 208, 201, .48) !important; }
+.ys-command-request, .ys-command-icon, .ys-account-button, .ys-command-signin {
+  min-height: 42px !important;
+  border-radius: 14px !important;
+  border-color: rgba(139, 223, 210, .22) !important;
+  color: #eafff8 !important;
+  background: rgba(17, 53, 56, .6) !important;
+  transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease !important;
+}
+.ys-command-request, .ys-command-signin {
+  color: #082726 !important;
+  border-color: rgba(167, 247, 229, .66) !important;
+  background: linear-gradient(115deg, #a9eedc, #60cbbd) !important;
+  box-shadow: 0 8px 25px rgba(54, 179, 159, .16), inset 0 1px 0 rgba(255,255,255,.4) !important;
+}
+.ys-command-request:hover, .ys-command-icon:hover, .ys-account-button:hover, .ys-command-signin:hover {
+  transform: translateY(-2px);
+  border-color: rgba(170, 248, 226, .65) !important;
+}
+
+/* Preserve the existing floating horizontal navigation dock and all its destinations. */
+.ys-cosmic-sidebar {
+  position: fixed !important;
+  z-index: 90 !important;
+  top: auto !important;
+  bottom: 98px !important;
+  left: 50% !important;
+  right: auto !important;
+  width: auto !important;
+  max-width: calc(100vw - 32px) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  transform: translateX(-50%) !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 9px 11px !important;
+  border: 1px solid rgba(130, 229, 213, .27) !important;
+  border-radius: 23px !important;
+  color: #e8fff8 !important;
+  background: linear-gradient(145deg, rgba(9, 34, 39, .88), rgba(3, 17, 22, .9)) !important;
+  box-shadow: 0 20px 58px rgba(0,0,0,.39), inset 0 1px 0 rgba(239,255,249,.1) !important;
+  backdrop-filter: blur(30px) saturate(1.55) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(1.55) !important;
+}
+.ys-sidebar-topline, .ys-sidebar-bottom { display: none !important; }
+.ys-sidebar-nav {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
+}
+.ys-sidebar-nav::-webkit-scrollbar { display: none !important; }
+.ys-sidebar-item {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  min-width: 58px !important;
+  min-height: 53px !important;
+  padding: 6px 10px !important;
+  gap: 4px !important;
+  border: 1px solid transparent !important;
+  border-radius: 15px !important;
+  color: rgba(201, 229, 224, .72) !important;
+  background: transparent !important;
+  transition: transform .2s ease, border-color .2s ease, background .2s ease, color .2s ease !important;
+}
+.ys-sidebar-item:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(137, 234, 214, .28) !important;
+  background: rgba(99, 204, 184, .09) !important;
+  color: #f1fff9 !important;
+}
+.ys-sidebar-item:disabled { opacity: .38 !important; }
+.ys-sidebar-item[data-active="true"] {
+  color: #effff8 !important;
+  border-color: rgba(144, 238, 217, .36) !important;
+  background: linear-gradient(145deg, rgba(69, 183, 164, .23), rgba(18, 85, 85, .2)) !important;
+  box-shadow: inset 0 1px 0 rgba(244,255,250,.1), 0 6px 22px rgba(40, 153, 139, .14) !important;
+}
+.ys-nav-icon { width: 18px !important; height: 18px !important; }
+.ys-nav-label { font-size: 8px !important; letter-spacing: .02em !important; }
+.ys-nav-note, .ys-nav-active-rail { display: none !important; }
+
+/* Give the original content a full-width stage; no dead side rail. */
+.ys-main-content {
+  max-width: 1640px !important;
+  width: auto !important;
+  margin: 0 28px !important;
+  padding: 112px 0 150px !important;
+}
+.ys-page-transition { min-height: 55vh; }
+.ys-main-content .liquid-glass-surface,
+.ys-main-content .liquid-glass-card {
+  border: 1px solid rgba(135, 220, 207, .18) !important;
+  box-shadow: 0 20px 58px rgba(0,0,0,.2), inset 0 1px 0 rgba(240,255,249,.065) !important;
+  backdrop-filter: blur(25px) saturate(1.38) !important;
+  -webkit-backdrop-filter: blur(25px) saturate(1.38) !important;
+}
+html.dark .ys-main-content .liquid-glass-surface,
+html.dark .ys-main-content .liquid-glass-card {
+  color: #effff9 !important;
+  background: linear-gradient(145deg, rgba(12, 39, 43, .86), rgba(5, 20, 25, .88)) !important;
+}
+html:not(.dark) .ys-main-content .liquid-glass-surface,
+html:not(.dark) .ys-main-content .liquid-glass-card {
+  color: #18353a !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.88), rgba(228,245,241,.8)) !important;
+  border-color: rgba(74, 153, 139, .2) !important;
+  box-shadow: 0 18px 45px rgba(26, 89, 78, .11), inset 0 1px 0 rgba(255,255,255,.96) !important;
+}
+.ys-main-content .ys-song-card {
+  border-radius: 19px;
+  transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease;
+}
+.ys-main-content .ys-song-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(132, 229, 208, .4) !important;
+  box-shadow: 0 22px 52px rgba(0,0,0,.23), 0 0 25px rgba(48, 181, 156, .1) !important;
+}
+
+/* Keep the original hero words, orbit artwork, and actions. Only change its finish. */
+.ys-cosmic-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(133, 227, 212, .26) !important;
+  border-radius: 30px !important;
+  background:
+    radial-gradient(ellipse at 74% 44%, rgba(35, 167, 153, .2), transparent 31rem),
+    radial-gradient(ellipse at 4% 100%, rgba(17, 104, 112, .2), transparent 28rem),
+    linear-gradient(124deg, rgba(4, 20, 25, .98), rgba(7, 34, 39, .96) 56%, rgba(4, 22, 29, .98)) !important;
+  box-shadow: 0 28px 78px rgba(0,0,0,.32), inset 0 1px 0 rgba(242,255,250,.1) !important;
+}
+.ys-cosmic-hero .ys-cosmic-sphere { filter: drop-shadow(0 0 36px rgba(83, 210, 187, .2)); }
+.ys-cosmic-hero .ys-cosmic-orbit-one { border-color: rgba(132, 232, 213, .37) !important; }
+.ys-cosmic-hero .ys-cosmic-orbit-two { border-color: rgba(132, 232, 213, .25) !important; }
+.ys-cosmic-hero .ys-cosmic-orbit-three { border-color: rgba(132, 232, 213, .18) !important; }
+.ys-cosmic-hero .ys-cosmic-eyebrow { color: #9ce9d6 !important; }
+.ys-cosmic-hero .ys-cosmic-title { color: #f1fff9 !important; }
+.ys-cosmic-hero .ys-cosmic-title span { color: #92e4d2 !important; }
+.ys-cosmic-hero .ys-cosmic-description { color: rgba(204, 229, 220, .72) !important; }
+.ys-cosmic-hero .ys-cosmic-primary {
+  color: #082925 !important;
+  background: linear-gradient(120deg, #b5f2df, #62cbb8) !important;
+  box-shadow: 0 10px 28px rgba(58, 175, 153, .19), inset 0 1px 0 rgba(255,255,255,.42) !important;
+}
+.ys-cosmic-hero .ys-cosmic-secondary {
+  color: #e3fff5 !important;
+  border-color: rgba(143, 231, 212, .29) !important;
+  background: rgba(14, 61, 62, .4) !important;
+  backdrop-filter: blur(13px);
+}
+
+/* Chat layout: keep requests, threads, approvals, transcripts, moderation and admin controls. */
+.ys-chat-center { max-width: 1580px !important; }
+.ys-chat-center > div:first-child {
+  border: 1px solid rgba(129, 223, 207, .21) !important;
+  border-radius: 21px !important;
+  background: linear-gradient(140deg, rgba(8, 31, 36, .8), rgba(4, 18, 24, .84)) !important;
+  box-shadow: 0 18px 48px rgba(0,0,0,.23), inset 0 1px 0 rgba(242,255,250,.08) !important;
+  backdrop-filter: blur(26px) saturate(1.4) !important;
+}
+.ys-chat-hub { max-width: 1580px !important; padding-left: 0 !important; padding-right: 0 !important; }
+.ys-chat-hub > div:first-child,
+.ys-chat-hub .liquid-glass-surface {
+  border-color: rgba(129, 223, 207, .18) !important;
+  background: linear-gradient(145deg, rgba(10, 35, 40, .82), rgba(4, 19, 25, .86)) !important;
+  box-shadow: 0 18px 48px rgba(0,0,0,.2), inset 0 1px 0 rgba(241,255,250,.06) !important;
+}
+.ys-chat-hub .bg-blue-600 {
+  background: linear-gradient(125deg, #5dc8b8, #317f83) !important;
+  box-shadow: 0 8px 22px rgba(50, 165, 148, .17) !important;
+}
+.ys-chat-hub .bg-indigo-600 { background: linear-gradient(125deg, #67b7b4, #367f87) !important; }
+.ys-chat-hub .text-blue-600, .ys-chat-hub .text-blue-500, .ys-chat-hub .text-blue-400 { color: #8cdece !important; }
+.ys-chat-hub input:not([type="checkbox"]), .ys-chat-hub textarea, .ys-chat-hub select {
+  border-color: rgba(129, 220, 206, .2) !important;
+  background: rgba(2, 15, 20, .62) !important;
+  color: #edfff8 !important;
+}
+.ys-chat-hub input:focus, .ys-chat-hub textarea:focus, .ys-chat-hub select:focus {
+  border-color: rgba(147, 241, 219, .56) !important;
+  box-shadow: 0 0 0 3px rgba(70, 180, 156, .1) !important;
+}
+html:not(.dark) .ys-chat-hub > div:first-child,
+html:not(.dark) .ys-chat-hub .liquid-glass-surface {
+  color: #18383b !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.91), rgba(229,245,241,.82)) !important;
+  border-color: rgba(75, 153, 140, .18) !important;
+}
+
+/* Floating playback console remains in its existing position and keeps every control. */
+.ys-player-shell {
+  border: 1px solid rgba(137, 231, 214, .25) !important;
+  border-radius: 22px !important;
+  background: linear-gradient(118deg, rgba(4, 21, 26, .96), rgba(11, 43, 45, .94), rgba(4, 21, 26, .96)) !important;
+  box-shadow: 0 22px 64px rgba(0,0,0,.42), 0 0 28px rgba(44, 177, 154, .09), inset 0 1px 0 rgba(240,255,250,.1) !important;
+  backdrop-filter: blur(30px) saturate(1.5) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(1.5) !important;
+}
+.ys-player-shell .bg-blue-600 {
+  color: #082a25 !important;
+  background: linear-gradient(130deg, #b6f1df, #5cc9b7) !important;
+}
+.ys-player-shell .from-blue-600 {
+  --tw-gradient-from: #5cc9b7 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: #a4eada var(--tw-gradient-to-position) !important;
+}
+
+/* Compact version of the same floating dock on phones; no second menu is introduced. */
+@media (max-width: 900px) {
+  .ys-commandbar {
+    top: 9px !important;
+    width: calc(100% - 18px) !important;
+    border-radius: 19px !important;
+  }
+  .ys-commandbar-inner { min-height: 61px !important; padding: 0 10px !important; gap: 8px !important; }
+  .ys-brand-lockup { min-width: auto !important; gap: 7px !important; }
+  .ys-brand-symbol { width: 35px !important; height: 35px !important; }
+  .ys-brand-name { font-size: 14px !important; }
+  .ys-brand-subtitle { display: none !important; }
+  .ys-global-search { min-width: 72px !important; height: 38px !important; }
+  .ys-global-search kbd { display: none !important; }
+  .ys-command-request span:not(.ys-command-count), .ys-account-copy, .ys-logout-button { display: none !important; }
+  .ys-command-request, .ys-command-signin { width: 37px !important; min-width: 37px !important; padding: 0 !important; justify-content: center !important; }
+  .ys-command-icon, .ys-account-button { width: 37px !important; min-width: 37px !important; min-height: 37px !important; padding: 0 !important; }
+  .ys-cosmic-sidebar {
+    bottom: 91px !important;
+    width: calc(100% - 16px) !important;
+    max-width: calc(100% - 16px) !important;
+    padding: 6px !important;
+    border-radius: 19px !important;
+  }
+  .ys-sidebar-nav { width: 100% !important; justify-content: space-around !important; gap: 2px !important; }
+  .ys-sidebar-item { min-width: 0 !important; flex: 1 1 0 !important; min-height: 47px !important; padding: 5px 2px !important; }
+  .ys-nav-label { max-width: 100% !important; font-size: 8px !important; }
+  .ys-main-content { margin: 0 12px !important; padding: 88px 0 178px !important; }
+  .ys-chat-center { padding-bottom: 0 !important; }
+  .ys-chat-hub { padding-top: 8px !important; padding-bottom: 12px !important; }
+  .ys-chat-hub [class*="h-[650px]"] { height: min(68dvh, 650px); min-height: 420px; }
+  .ys-player-shell { border-radius: 18px !important; }
+}
+@media (max-width: 520px) {
+  .ys-brand-lockup { min-width: 34px !important; }
+  .ys-brand-words { display: none !important; }
+  .ys-command-actions { gap: 4px !important; }
+  .ys-command-icon { display: none !important; }
+  .ys-global-search { max-width: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ys-cosmic-sidebar *, .ys-commandbar *, .ys-chat-hub *, .ys-player-shell {
+    transition: none !important;
+    animation: none !important;
+  }
+}
