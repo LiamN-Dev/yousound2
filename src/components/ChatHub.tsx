@@ -889,10 +889,10 @@ export const ChatHub: React.FC = () => {
                 </label>
               </div>
 
-              {allModerationMessages.length === 0 ? (
+              {allModerationMessages.filter(msg => { const q = masterFeedQuery.trim().toLowerCase(); return !q || [msg.senderUsername, msg.content, msg.threadId, msg.receiverId].some(value => String(value || '').toLowerCase().includes(q)); }).length === 0 ? (
                 <div className="py-12 text-center text-slate-400">
                   <Eye className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                  <p className="text-xs">No chat messages have been recorded yet.</p>
+                  <p className="text-xs">{masterFeedQuery ? 'No messages match that filter.' : 'No chat messages have been recorded yet.'}</p>
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2">
