@@ -180,7 +180,26 @@ export const YouTubeMode: React.FC<{onClose:()=>void}> = ({onClose}) => {
     }
   }, [nextPageToken, loadingMore, loadMoreShorts]);
 
+  // Activate only the most-visible Short within the feed's own scroll viewport.
+  // Offscreen players are unmounted so scrolling pauses the previous video.
+  useEffect(() => {
+    if (section !== 'shorts') return;
+    const root = shortsScrollRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+    const ratios = new Map<Element, number>();
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => ratios.set(entry.target, entry.isIntersecting ? entry.intersectionRatio : 0));
+      const best = [...ratios.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (!best || best[1] < 0.58) { setSelected(null); return; }
+      const videoId = (best[0] as HTMLElement).dataset.shortId;
+      const activeVideo = videos.find(video => video.videoId === videoId);
+      if (activeVideo) setSelected(current => current?.videoId === activeVideo.videoId ? current : activeVideo);
+    }, { root, threshold: [0, 0.25, 0.45, 0.58, 0.72, 0.9] });
+    root.querySelectorAll<HTMLElement>('[data-short-id]').forEach(card => observer.observe(card));
+    return () => observer.disconnect();
+  }, [section, videos]);
   const switchSection = (next:Section) => {
+    setSelected(null);
     setSection(next);
     if(next === 'search') {
       setVideos([]);
@@ -323,9 +342,9 @@ export const YouTubeMode: React.FC<{onClose:()=>void}> = ({onClose}) => {
               {videos.map(video => {
                 const liked = profile.likedVideoIds.includes(video.videoId);
                 const followed = profile.followedChannels.includes(video.channelId);
-                return <article key={video.videoId} className="relative mx-auto h-[calc(100dvh-210px)] min-h-[420px] max-h-[760px] w-full snap-start snap-always overflow-hidden rounded-3xl border border-white/10 bg-black shadow-2xl">
+                return <article key={video.videoId} data-short-id={video.videoId} className="relative mx-auto h-[calc(100dvh-210px)] min-h-[420px] max-h-[760px] w-full snap-start snap-always overflow-hidden rounded-3xl border border-white/10 bg-black shadow-2xl">
                   {selected?.videoId === video.videoId ? (
-                    <YouTubeTrackedPlayer video={video} className="absolute inset-0 h-full w-full" />
+                    <YouTubeTrackedPlayer video={video} className="absolute inset-0 h-full w-full" muted />
                   ) : (
                     <button type="button" onClick={()=>chooseVideo(video)} className="absolute inset-0 flex h-full w-full items-center justify-center bg-black" aria-label={'Play '+video.title}>
                       <img src={video.thumbnailUrl} alt="" className="h-full w-full object-contain" loading="lazy"/>
