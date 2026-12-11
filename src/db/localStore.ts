@@ -807,9 +807,10 @@ class LocalStore {
     return thread;
   }
 
-  getChatMessages(threadId: string) {
+  getChatMessages(threadId: string, since?: Date) {
+    const sinceMs = since?.getTime();
     return this.data.chatMessages
-      .filter((m) => m.threadId === threadId)
+      .filter((m) => m.threadId === threadId && (sinceMs === undefined || new Date(m.createdAt).getTime() >= sinceMs))
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   }
 
