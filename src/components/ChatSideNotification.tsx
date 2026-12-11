@@ -25,46 +25,60 @@ export const ChatSideNotification: React.FC<ChatSideNotificationProps> = ({
   const [activeToast, setActiveToast] = useState<ToastMessage | null>(null);
   const knownMessageIdsRef = useRef<Set<string>>(new Set());
   const isInitialLoadRef = useRef(true);
+  const lastUserIdRef = useRef<string | null>(null);
   const toastTimeoutRef = useRef<any>(null);
 
   useEffect(() => {
     if (!currentUser) return;
+    if (lastUserIdRef.current !== currentUser.id) {
+      knownMessageIdsRef.current.clear();
+      isInitialLoadRef.current = true;
+      lastUserIdRef.current = currentUser.id;
+      setActiveToast(null);
+    }
 
     const pollIncoming = async () => {
       if (document.visibilityState !== 'visible') return;
       try {
         const threads = await storage.getChatThreads(currentUser.id);
-        if (!threads || threads.length === 0) return;
+        if (!threads || threads.length === 0) {
+          if (isInitialLoadRef.current) isInitialLoadRef.current = false;
+          return;
+        }
 
-        // Thread previews already contain the latest sender, message, and timestamp.
-        // Use that metadata instead of downloading every full transcript on every poll.
-        for (const th of threads) {
-          if (!th.lastMessage || !th.lastMessageAt || !th.lastMessageSender || th.lastMessageSender === currentUser.username) continue;
-          const latestId = th.id + ':' + th.lastMessageAt;
-          if (knownMessageIdsRef.current.has(latestId)) continue;
-          knownMessageIdsRef.current.add(latestId);
-          if (isInitialLoadRef.current || isChatActive) continue;
+        // Thread summaries already include the latest message. Do not download
+        // every full transcript just to discover whether a new message arrived.
+        for (const thread of threads) {
+          if (!thread.lastMessage || !thread.lastMessageAt || !thread.lastMessageSender) continue;
+          if (thread.lastMessageSender === currentUser.username) continue;
+          const latestKey = thread.id + ':' + thread.lastMessageAt;
+          if (isInitialLoadRef.current) {
+            knownMessageIdsRef.current.add(latestKey);
+            continue;
+          }
+          if (knownMessageIdsRef.current.has(latestKey) || isChatActive) continue;
+          knownMessageIdsRef.current.add(latestKey);
           if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
           setActiveToast({
-            id: latestId,
-            senderName: th.lastMessageSender || 'Someone',
-            content: th.lastMessage,
-            threadId: th.id,
+            id: latestKey,
+            senderName: thread.lastMessageSender || 'Someone',
+            content: thread.lastMessage,
+            threadId: thread.id,
             timestamp: Date.now(),
           });
           toastTimeoutRef.current = setTimeout(() => setActiveToast(null), 5000);
         }
-
-        if (isInitialLoadRef.current) {
-          isInitialLoadRef.current = false;
+        if (isInitialLoadRef.current) isInitialLoadRef.current = false;
+        if (knownMessageIdsRef.current.size > 500) {
+          knownMessageIdsRef.current = new Set(Array.from(knownMessageIdsRef.current).slice(-250));
         }
-      } catch (err) {
-        // Silent catch for polling
+      } catch {
+        // A transient polling failure is retried on the next visible refresh.
       }
     };
 
-    pollIncoming();
-    const interval = setInterval(pollIncoming, 15000);
+    void pollIncoming();
+    const interval = window.setInterval(() => void pollIncoming(), 15000);
 
     return () => {
       clearInterval(interval);
