@@ -127,8 +127,11 @@ export const RadioView: React.FC<{ active: boolean }> = ({ active }) => {
   };
 
   useEffect(() => {
+    if (!active) return;
     void refreshStations();
-    const timer = window.setInterval(() => void refreshStations(), 10000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshStations();
+    }, 30000);
     return () => window.clearInterval(timer);
   }, [active, refreshStations]);
 
@@ -258,7 +261,9 @@ export const RadioView: React.FC<{ active: boolean }> = ({ active }) => {
     if (!active && !joined) return;
     void refreshStation();
     // Polling supplies fresh authoritative state; actual starts are aligned to a shared server-clock barrier.
-    const timer = window.setInterval(() => void refreshStation(), 1000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshStation();
+    }, joined ? 2000 : 10000);
     return () => window.clearInterval(timer);
   }, [active, refreshStation, joined]);
 
@@ -292,7 +297,9 @@ export const RadioView: React.FC<{ active: boolean }> = ({ active }) => {
   useEffect(() => {
     if (!active || !joined) return;
     void refreshChat();
-    const timer = window.setInterval(() => void refreshChat(), 2000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshChat();
+    }, 8000);
     return () => window.clearInterval(timer);
   }, [active, joined, refreshChat]);
 
@@ -335,11 +342,13 @@ export const RadioView: React.FC<{ active: boolean }> = ({ active }) => {
   }, [isAdmin]);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || !active) return;
     void refreshBanList();
-    const timer = window.setInterval(() => void refreshBanList(), 8000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshBanList();
+    }, 30000);
     return () => window.clearInterval(timer);
-  }, [isAdmin, refreshBanList]);
+  }, [isAdmin, active, refreshBanList]);
 
   useEffect(() => {
     if (!isAdmin || !station?.currentProgram) return;
