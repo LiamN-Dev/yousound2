@@ -8383,6 +8383,7 @@ app.get('/api/chat/threads', async (req: Request, res: Response) => {
   try {
     const session = getAuthUser(req);
     if (!session) return res.status(401).json({ error: 'Please sign in again.' });
+    res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
 
     const account = await getUserByUid(session.uid);
     if (isActiveChatAccount(account)) {
@@ -8646,19 +8647,30 @@ app.get('/api/chat/messages/:threadId', async (req: Request, res: Response) => {
     const { threadId } = req.params;
     const me = getAuthUser(req);
     if (!me) return res.status(401).json({ error: 'Please sign in again.' });
-    if (me.role !== 'admin') {
+    res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
+
+    // Re-check the live account record: a stale session role must not expose another user's messages.
+    const account = await getUserByUid(me.uid);
+    if (!account) return res.status(401).json({ error: 'Your account could not be verified. Sign in again.' });
+    const liveAdmin = account.role === 'admin' && !account.isSuspended && !account.isLocked;
+    if (!liveAdmin) {
       const thread: any = await getChatThreadByIdDb(threadId);
-      if (!thread || (thread.user1Id !== me.uid && thread.user2Id !== me.uid)) {
+      if (!thread || (thread.user1Id !== account.uid && thread.user2Id !== account.uid)) {
         return res.status(403).json({ error: 'You are not part of this conversation' });
       }
-      if ((!me.isApproved || me.isSuspended || me.isLocked) && !thread.isAppealThread) {
+      if ((!account.isApproved || account.isSuspended || account.isLocked) && !thread.isAppealThread) {
         return res.status(403).json({ error: 'This account may only read its own suspension appeal.' });
       }
-      if (me.chatBlocked && !thread.isAppealThread) {
+      if (account.chatBlocked && !thread.isAppealThread) {
         return res.status(403).json({ error: 'Your account is blocked from chat.' });
       }
     }
-    const messages = await getChatMessagesDb(threadId);
+
+    // Re-read a short overlap around the last timestamp; clients de-duplicate by message ID.
+    // The overlap avoids dropping messages written in the same timestamp millisecond.
+    const rawCursor = typeof req.query.since === 'string' ? Date.parse(req.query.since) : Number.NaN;
+    const since = Number.isFinite(rawCursor) ? new Date(Math.max(0, rawCursor - 1000)) : undefined;
+    const messages = await getChatMessagesDb(threadId, since);
     res.json({ messages });
   } catch (error: any) {
     console.error('Get messages error:', error);
@@ -8683,7 +8695,10 @@ app.delete('/api/chat/messages/:id', async (req: Request, res: Response) => {
 app.get('/api/chat/messages-all', async (_req: Request, res: Response) => {
   try {
     if (!isAdminReq(_req)) return res.status(403).json({ error: 'Administrators only.' });
-    const messages = await getAllChatMessagesDb(5000);
+    const requestedLimit = Number.parseInt(String(_req.query.limit || '200'), 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.max(25, Math.min(300, requestedLimit)) : 200;
+    res.set('Cache-Control', 'private, no-store');
+    const messages = await getAllChatMessagesDb(limit);
     res.json({ messages });
   } catch (error: any) {
     console.error('Get all messages error:', error);
