@@ -2157,9 +2157,10 @@ class StorageService {
     return Array.isArray(data.messages) ? data.messages : [];
   }
 
-  async getAllChatMessages(): Promise<ChatMessage[]> {
+  async getAllChatMessages(limit = 200): Promise<ChatMessage[]> {
     try {
-      const res = await fetch('/api/chat/messages-all');
+      const safeLimit = Math.max(25, Math.min(300, Math.floor(limit) || 200));
+      const res = await fetch('/api/chat/messages-all?limit=' + safeLimit, { credentials: 'same-origin', cache: 'no-store' });
       const ct = res.headers.get('content-type') || '';
       if (res.ok && ct.includes('application/json')) {
         const data = await res.json();
