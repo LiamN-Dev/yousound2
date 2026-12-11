@@ -95,12 +95,12 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void; canEnter
           {categories.map(c=><span key={c} className="flex items-center gap-1.5 capitalize"><span className={'h-2 w-2 rounded-sm border '+familyStyle[c].split(' ')[0]}/>{c}</span>)}
         </div>
         <div className="overflow-x-auto pb-3">
-          <div className="min-w-[1040px]">
+          <div className="min-w-[1180px] ys-periodic-grid">
             <div className="mb-1 grid grid-cols-[repeat(18,minmax(0,1fr))] gap-1.5 px-0.5">{Array.from({length:18},(_,i)=><div key={i} className="text-center text-[9px] font-semibold text-slate-600">{i+1}</div>)}</div>
-            <div className="grid grid-cols-[repeat(18,minmax(0,1fr))] grid-rows-[repeat(9,minmax(64px,auto))] gap-1.5">
+            <div className="grid grid-cols-[repeat(18,minmax(0,1fr))] grid-rows-[repeat(9,minmax(74px,auto))] gap-1.5">
               <div className="flex items-center justify-center rounded-xl border border-fuchsia-300/15 bg-fuchsia-500/[.045] text-center text-[9px] font-semibold uppercase tracking-wider text-fuchsia-200/70" style={{gridColumn:'1 / span 3',gridRow:8}}>Lanthanides</div>
               <div className="flex items-center justify-center rounded-xl border border-amber-300/15 bg-amber-500/[.045] text-center text-[9px] font-semibold uppercase tracking-wider text-amber-200/70" style={{gridColumn:'1 / span 3',gridRow:9}}>Actinides</div>
-              {visibleElements.map(e=><button key={e.n} type="button" onClick={()=>open(e)} style={{gridColumn:e.group,gridRow:e.row}} className={'group relative flex min-w-0 flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition duration-150 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 '+familyStyle[e.family]} title={e.name+' · '+e.n}>
+              {visibleElements.map(e=><button key={e.n} type="button" onClick={()=>open(e)} style={{gridColumn:e.group,gridRow:e.row}} className={'ys-element-cell group relative flex min-w-0 flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition duration-150 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 '+familyStyle[e.family]} title={e.name+' · '+e.n}>
                 <span className="absolute left-1 top-1 text-[8px] leading-none opacity-75">{e.n}</span><span className="mt-1 text-base font-bold leading-tight sm:text-lg">{e.s}</span><span className="mt-0.5 max-w-full truncate text-[8px] leading-tight sm:text-[9px]">{e.name}</span><span className="mt-0.5 hidden text-[8px] opacity-65 xl:block">{e.mass}</span>
               </button>)}
             </div>
