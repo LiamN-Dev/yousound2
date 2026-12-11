@@ -1,0 +1,302 @@
+/* YouSound2 — premium liquid-glass layer.
+   Scoped to the music app shell. The PeriodicTableGate is intentionally not styled here. */
+.ys-navigation-system { position: relative; z-index: 80; }
+
+/* Detached command surface */
+.ys-commandbar {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 100;
+  width: min(1680px, calc(100% - 40px));
+  transform: translateX(-50%);
+  overflow: hidden;
+  border: 1px solid rgba(137, 231, 220, .2);
+  border-radius: 22px;
+  background: linear-gradient(132deg, rgba(8, 29, 35, .88), rgba(4, 16, 23, .86));
+  box-shadow: 0 24px 70px rgba(0,0,0,.32), inset 0 1px 0 rgba(229,255,249,.11), inset 0 -1px 0 rgba(109,225,212,.06);
+  backdrop-filter: blur(30px) saturate(1.55);
+  -webkit-backdrop-filter: blur(30px) saturate(1.55);
+}
+.ys-commandbar::after {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(147,244,230,.75), rgba(71,180,190,.38), transparent);
+}
+.ys-commandbar-inner { min-height: 70px; gap: clamp(12px, 1.8vw, 26px); padding: 0 clamp(14px, 2vw, 30px); }
+.ys-brand-symbol {
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+  border-color: rgba(153,247,232,.45);
+  background: radial-gradient(circle at 28% 20%, rgba(132,246,226,.33), rgba(9,54,63,.8) 68%);
+  box-shadow: 0 0 28px rgba(66,213,194,.14), inset 0 1px 0 rgba(242,255,251,.2);
+}
+.ys-brand-name { letter-spacing: .095em; }
+.ys-global-search {
+  height: 44px;
+  max-width: 590px;
+  border-radius: 15px;
+  border-color: rgba(136,222,216,.2);
+  background: rgba(1,12,18,.48);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+}
+.ys-global-search:focus-within {
+  border-color: rgba(137,241,224,.57);
+  box-shadow: 0 0 0 3px rgba(77,207,190,.1), 0 0 30px rgba(44,177,171,.1);
+}
+.ys-command-request, .ys-command-icon, .ys-account-button, .ys-command-signin {
+  min-height: 42px;
+  border-radius: 14px;
+}
+.ys-command-request {
+  color: #062326;
+  border-color: rgba(166,250,235,.68);
+  background: linear-gradient(120deg, #b8f6ea, #68d0cc);
+  box-shadow: 0 8px 25px rgba(57,185,182,.14), inset 0 1px 0 rgba(255,255,255,.48);
+}
+.ys-command-icon, .ys-account-button {
+  border-color: rgba(137,222,216,.2);
+  background: rgba(20,53,60,.48);
+}
+.ys-command-request:hover, .ys-command-icon:hover, .ys-account-button:hover, .ys-command-signin:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(30,180,174,.13);
+}
+
+/* Floating navigation rail — preserve the original destinations and badges. */
+.ys-cosmic-sidebar {
+  top: 50%;
+  bottom: auto;
+  left: 16px;
+  width: 86px;
+  max-height: calc(100dvh - 152px);
+  min-height: 500px;
+  padding: 14px 9px 11px;
+  transform: translateY(-50%);
+  border-color: rgba(123,227,216,.22);
+  border-radius: 24px;
+  background: linear-gradient(155deg, rgba(9,34,41,.9), rgba(3,16,23,.91));
+  box-shadow: 0 25px 70px rgba(0,0,0,.34), inset 0 1px 0 rgba(225,255,249,.09), inset 0 -1px 0 rgba(80,194,189,.06);
+  backdrop-filter: blur(28px) saturate(1.45);
+  -webkit-backdrop-filter: blur(28px) saturate(1.45);
+}
+.ys-sidebar-nav { gap: 8px; margin-top: 15px; }
+.ys-sidebar-item {
+  width: 66px;
+  min-height: 64px;
+  border-radius: 16px;
+}
+.ys-sidebar-item[data-active="true"] {
+  border-color: rgba(135,242,225,.42);
+  background: linear-gradient(145deg, rgba(72,203,190,.2), rgba(24,90,101,.18));
+  box-shadow: inset 0 1px 0 rgba(239,255,251,.1), 0 7px 25px rgba(24,168,160,.12);
+}
+.ys-sidebar-item:hover:not(:disabled) {
+  background: rgba(88,210,197,.1);
+  border-color: rgba(133,238,221,.25);
+}
+.ys-sidebar-item:disabled { opacity: .38; }
+.ys-sidebar-status { font-size: 5.5px; }
+
+/* Content clears the floating top bar and the left dock. */
+.ys-main-content {
+  max-width: none !important;
+  margin: 0 28px 0 122px !important;
+  padding: 112px 0 8rem !important;
+}
+
+/* Frosted surfaces with a restrained inner highlight — no global color resets. */
+.ys-main-content .liquid-glass-surface,
+.ys-main-content .ys-song-card,
+.ys-main-content .ys-radio-hero {
+  border-color: rgba(122,216,211,.18);
+  box-shadow: 0 18px 52px rgba(0,0,0,.17), inset 0 1px 0 rgba(237,255,252,.055);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+}
+html.dark .ys-main-content .liquid-glass-surface {
+  background: linear-gradient(148deg, rgba(12,34,41,.84), rgba(5,19,26,.88));
+  border-color: rgba(123,224,214,.16);
+}
+html:not(.dark) .ys-main-content .liquid-glass-surface {
+  background: linear-gradient(148deg, rgba(255,255,255,.88), rgba(231,245,245,.78));
+  border-color: rgba(77,151,154,.18);
+  box-shadow: 0 16px 45px rgba(34,91,95,.09), inset 0 1px 0 rgba(255,255,255,.95);
+}
+.ys-main-content .ys-song-card {
+  border-radius: 19px;
+  transition: transform .28s cubic-bezier(.2,.8,.2,1), border-color .28s ease, box-shadow .28s ease;
+}
+html.dark .ys-main-content .ys-song-card {
+  background: linear-gradient(145deg, rgba(12,37,44,.92), rgba(5,20,27,.95));
+  border-color: rgba(119,220,211,.17);
+}
+.ys-main-content .ys-song-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(128,234,220,.42);
+  box-shadow: 0 22px 48px rgba(0,0,0,.26), 0 0 25px rgba(51,190,180,.09);
+}
+
+/* Keep the original hero words and controls; give the centerpiece depth. */
+.ys-cosmic-hero {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(128,231,219,.28);
+  border-radius: 30px;
+  background:
+    radial-gradient(ellipse at 73% 45%, rgba(39,181,173,.21), transparent 31rem),
+    radial-gradient(ellipse at 5% 105%, rgba(20,112,126,.22), transparent 27rem),
+    linear-gradient(120deg, #041217, #09232b 53%, #06151b);
+  box-shadow: 0 28px 82px rgba(0,0,0,.31), inset 0 1px 0 rgba(231,255,250,.1);
+}
+.ys-cosmic-hero::before {
+  content: "";
+  position: absolute;
+  inset: 13px;
+  z-index: 0;
+  pointer-events: none;
+  border: 1px solid rgba(135,232,220,.13);
+  border-radius: 23px;
+  clip-path: polygon(0 0, 19% 0, 19% 1px, 81% 1px, 81% 0, 100% 0, 100% 26%, calc(100% - 1px) 26%, calc(100% - 1px) 74%, 100% 74%, 100% 100%, 78% 100%, 78% calc(100% - 1px), 22% calc(100% - 1px), 22% 100%, 0 100%, 0 72%, 1px 72%, 1px 28%, 0 28%);
+}
+.ys-cosmic-hero .ys-cosmic-sphere { filter: drop-shadow(0 0 32px rgba(81,221,207,.18)); }
+.ys-cosmic-hero .ys-cosmic-orbit-one { border-color: rgba(123,239,222,.37); }
+.ys-cosmic-hero .ys-cosmic-orbit-two { border-color: rgba(123,239,222,.25); }
+.ys-cosmic-hero .ys-cosmic-orbit-three { border-color: rgba(123,239,222,.17); }
+.ys-cosmic-hero .ys-cosmic-primary {
+  box-shadow: 0 8px 28px rgba(54,191,181,.2), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.ys-cosmic-hero .ys-cosmic-secondary {
+  border-color: rgba(143,225,216,.26);
+  background: rgba(11,55,63,.42);
+  backdrop-filter: blur(12px);
+}
+
+/* Chat becomes a calm two-pane workspace; keep every existing action and permission. */
+.ys-chat-center { max-width: 1580px !important; }
+.ys-chat-center > div:first-child {
+  border: 1px solid rgba(120,218,212,.18);
+  border-radius: 20px;
+  background: rgba(6,23,30,.68);
+  box-shadow: 0 16px 42px rgba(0,0,0,.18), inset 0 1px 0 rgba(238,255,251,.07);
+  backdrop-filter: blur(24px);
+}
+.ys-chat-center > div:first-child button { border-radius: 13px; }
+.ys-chat-hub { max-width: 1580px !important; padding-left: 0 !important; padding-right: 0 !important; }
+.ys-chat-hub > div:first-child {
+  border-color: rgba(121,218,212,.2) !important;
+  background: linear-gradient(145deg, rgba(11,34,41,.86), rgba(5,19,26,.88)) !important;
+  box-shadow: 0 20px 58px rgba(0,0,0,.19), inset 0 1px 0 rgba(236,255,251,.07) !important;
+}
+.ys-chat-hub .liquid-glass-surface {
+  border-color: rgba(122,220,213,.17) !important;
+  background: linear-gradient(145deg, rgba(10,32,39,.82), rgba(5,19,26,.86)) !important;
+  box-shadow: 0 16px 44px rgba(0,0,0,.16), inset 0 1px 0 rgba(239,255,252,.05) !important;
+}
+.ys-chat-hub .bg-blue-600 {
+  background: linear-gradient(130deg, #63cfc7, #328d9a) !important;
+  box-shadow: 0 7px 22px rgba(44,165,159,.15);
+}
+.ys-chat-hub .bg-indigo-600 { background: linear-gradient(130deg, #68b4c1, #367e91) !important; }
+.ys-chat-hub .text-blue-600, .ys-chat-hub .text-blue-500, .ys-chat-hub .text-blue-400 { color: #80d9d2 !important; }
+.ys-chat-hub .border-blue-500, .ys-chat-hub .border-blue-500\\/30 { border-color: rgba(117,224,214,.36) !important; }
+.ys-chat-hub input:not([type="checkbox"]), .ys-chat-hub textarea, .ys-chat-hub select {
+  border-color: rgba(124,220,213,.18) !important;
+  background: rgba(2,14,20,.58) !important;
+  color: #eafffb !important;
+}
+.ys-chat-hub input:focus, .ys-chat-hub textarea:focus, .ys-chat-hub select:focus {
+  border-color: rgba(129,235,221,.55) !important;
+  box-shadow: 0 0 0 3px rgba(66,188,180,.09);
+}
+.ys-chat-hub [class*="h-[650px]"] { border-radius: 25px; }
+.ys-chat-hub [class*="overflow-y-auto"] { scrollbar-width: thin; scrollbar-color: rgba(116,211,203,.26) transparent; }
+
+/* Persistent player: polished floating glass console. */
+.ys-player-shell {
+  border: 1px solid rgba(127,225,217,.22) !important;
+  border-radius: 22px !important;
+  background: linear-gradient(115deg, rgba(5,20,26,.96), rgba(11,39,46,.94), rgba(5,20,26,.96)) !important;
+  box-shadow: 0 22px 68px rgba(0,0,0,.42), 0 0 32px rgba(42,184,176,.08), inset 0 1px 0 rgba(235,255,251,.1) !important;
+  backdrop-filter: blur(30px) saturate(1.5) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(1.5) !important;
+}
+.ys-player-shell .bg-blue-600 {
+  color: #052326 !important;
+  background: linear-gradient(130deg, #b3f2e7, #5bc9c6) !important;
+}
+.ys-player-shell .bg-gradient-to-r.from-blue-600 {
+  background-image: linear-gradient(90deg, #5bc9c6, #a0e9de) !important;
+}
+
+/* Mobile layout: floating bottom dock sits above the persistent player. */
+@media (max-width: 767px) {
+  .ys-commandbar {
+    top: 9px;
+    width: calc(100% - 18px);
+    border-radius: 18px;
+  }
+  .ys-commandbar-inner { min-height: 61px; padding: 0 10px; gap: 8px; }
+  .ys-brand-lockup { gap: 7px; }
+  .ys-brand-symbol { width: 35px; height: 35px; border-radius: 12px; }
+  .ys-brand-name { font-size: 13px; }
+  .ys-brand-subtitle { display: none; }
+  .ys-global-search { height: 37px; min-width: 0; padding: 0 9px; gap: 7px; }
+  .ys-global-search kbd { display: none; }
+  .ys-command-actions { gap: 4px; }
+  .ys-command-request { min-height: 35px; width: 35px; padding: 0; justify-content: center; }
+  .ys-command-request > span:not(.ys-command-count) { display: none; }
+  .ys-command-icon, .ys-account-button { min-height: 35px; width: 35px; padding: 0; }
+  .ys-account-copy, .ys-logout-button { display: none; }
+  .ys-cosmic-sidebar { display: none; }
+  .ys-mobile-nav {
+    position: fixed;
+    z-index: 105;
+    left: 12px;
+    right: 12px;
+    bottom: 88px;
+    display: flex;
+    max-width: 720px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 3px;
+    margin: 0 auto;
+    padding: 7px;
+    overflow-x: auto;
+    border: 1px solid rgba(131,225,216,.24);
+    border-radius: 21px;
+    background: rgba(4,20,27,.88);
+    box-shadow: 0 18px 48px rgba(0,0,0,.35), inset 0 1px 0 rgba(236,255,251,.09);
+    backdrop-filter: blur(28px) saturate(1.5);
+    -webkit-backdrop-filter: blur(28px) saturate(1.5);
+    scrollbar-width: none;
+  }
+  .ys-mobile-nav::-webkit-scrollbar { display: none; }
+  .ys-mobile-nav-item { min-width: 58px; min-height: 48px; border-radius: 14px; }
+  .ys-mobile-nav-item[data-active="true"] {
+    border-color: rgba(136,238,223,.35);
+    background: linear-gradient(145deg, rgba(70,196,187,.2), rgba(20,87,98,.2));
+    color: #aafff0;
+  }
+  .ys-mobile-nav-item .ys-nav-label { font-size: 7px; }
+  .ys-main-content { margin: 0 12px !important; padding: 92px 0 190px !important; }
+  .ys-chat-center { padding-bottom: 0 !important; }
+  .ys-chat-hub { padding-top: 8px !important; padding-bottom: 12px !important; }
+  .ys-chat-hub [class*="h-[650px]"] { height: min(68dvh, 650px); min-height: 420px; }
+  .ys-player-shell { border-radius: 18px !important; }
+}
+@media (max-width: 390px) {
+  .ys-commandbar-inner { gap: 5px; }
+  .ys-brand-name { font-size: 11px; letter-spacing: .08em; }
+  .ys-brand-symbol { width: 31px; height: 31px; }
+  .ys-global-search { max-width: 120px; }
+  .ys-command-request { width: 32px; }
+  .ys-command-icon, .ys-account-button { width: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ys-commandbar, .ys-cosmic-sidebar, .ys-mobile-nav, .ys-main-content .liquid-glass-surface,
+  .ys-main-content .ys-song-card, .ys-chat-hub *, .ys-player-shell {
+    transition: none !important;
+    animation: none !important;
+  }
+}
