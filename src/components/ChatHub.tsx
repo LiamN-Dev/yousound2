@@ -290,7 +290,9 @@ export const ChatHub: React.FC = () => {
         setMessageInput('');
         if (data.action?.type === 'emergency-shutdown-confirmation' && typeof data.action.challengeToken === 'string') {
           setShutdownChallengeToken(data.action.challengeToken);
+          setShutdownConfirmText('');
           setShutdownElementStep(0);
+          setShutdownDataAcknowledged(false);
           setShutdownConfirmText('');
           setShutdownDataAcknowledged(false);
           setShutdownConfirmFeedback('');
@@ -353,6 +355,7 @@ export const ChatHub: React.FC = () => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.error || 'Shutdown was not activated.');
       setShutdownChallengeToken('');
+      setShutdownElementStep(0);
       const successMessage = {
         id: 'trusted-shutdown-success-' + Date.now(),
         threadId: activeThreadId,
