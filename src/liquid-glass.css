@@ -12,9 +12,13 @@
   --ys-muted: #91aeb8;
 }
 html, body, #root { min-height: 100%; }
-html:not(.dark) body, html.dark body {
+html.dark body {
   color: var(--ys-text) !important;
   background: var(--ys-ink) !important;
+}
+html:not(.dark) body {
+  color: #102a34 !important;
+  background: #e9f2f4 !important;
 }
 body {
   background:
@@ -269,4 +273,55 @@ body::before {
 }
 @media (prefers-reduced-motion: reduce) {
   .ys-app-shell *, .ys-navigation-system *, .ys-periodic-page * { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+
+/* Light mode remains supported; the same glass language shifts to frosted ice. */
+html:not(.dark) body {
+  background:
+    radial-gradient(ellipse at 12% 5%, rgba(76,174,183,.16), transparent 34rem),
+    radial-gradient(ellipse at 86% 18%, rgba(91,144,180,.12), transparent 34rem),
+    linear-gradient(145deg, #f3f8f9 0%, #e8f1f3 55%, #f5f9fa 100%) !important;
+}
+html:not(.dark) .ys-app-shell { --ys-text: #102a34; --ys-muted: #56717b; color: #102a34 !important; }
+html:not(.dark) .ys-commandbar {
+  border-color: rgba(66,133,145,.2) !important;
+  background: linear-gradient(135deg, rgba(250,255,255,.88), rgba(226,241,243,.86)) !important;
+  box-shadow: 0 20px 55px rgba(34,78,89,.14), inset 0 1px 0 rgba(255,255,255,.9) !important;
+}
+html:not(.dark) .ys-brand-lockup, html:not(.dark) .ys-account-copy { color: #14323c !important; }
+html:not(.dark) .ys-brand-subtitle, html:not(.dark) .ys-sidebar-status { color: rgba(34,77,87,.55) !important; }
+html:not(.dark) .ys-global-search { border-color: rgba(68,135,147,.18) !important; background: rgba(255,255,255,.72) !important; color: #317d86 !important; }
+html:not(.dark) .ys-global-search input { color: #16343e !important; }
+html:not(.dark) .ys-global-search input::placeholder { color: rgba(53,92,101,.45) !important; }
+html:not(.dark) .ys-command-icon, html:not(.dark) .ys-account-button { color: #21434e !important; background: rgba(255,255,255,.58) !important; border-color: rgba(71,136,147,.2) !important; }
+html:not(.dark) .ys-cosmic-sidebar {
+  border-color: rgba(69,139,150,.2) !important;
+  background: linear-gradient(160deg, rgba(249,255,255,.9), rgba(223,239,242,.88)) !important;
+  box-shadow: 0 18px 48px rgba(37,84,95,.16), inset 0 1px 0 white !important;
+}
+html:not(.dark) .ys-sidebar-item { color: rgba(35,75,84,.72) !important; }
+html:not(.dark) .ys-sidebar-item[data-active="true"] { color: #12343d !important; background: linear-gradient(145deg, rgba(89,193,194,.23), rgba(90,153,185,.14)) !important; }
+html:not(.dark) .ys-app-shell .liquid-glass-surface,
+html:not(.dark) .ys-app-shell .liquid-glass-card,
+html:not(.dark) .ys-app-shell .ys-admin-dark-panel,
+html:not(.dark) .ys-chat-hub .liquid-glass-surface {
+  color: #17343e !important;
+  border-color: rgba(67,133,145,.19) !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.82), rgba(233,244,246,.78)) !important;
+  box-shadow: 0 16px 45px rgba(40,86,96,.1), inset 0 1px 0 rgba(255,255,255,.95) !important;
+}
+html:not(.dark) .ys-app-shell input:not([type="checkbox"]):not([type="radio"]),
+html:not(.dark) .ys-app-shell textarea, html:not(.dark) .ys-app-shell select {
+  color-scheme: light; color: #17343e !important; background-color: rgba(255,255,255,.78) !important; border-color: rgba(71,137,149,.2) !important;
+}
+html:not(.dark) .ys-app-shell input::placeholder, html:not(.dark) .ys-app-shell textarea::placeholder { color: rgba(55,91,101,.48) !important; }
+html:not(.dark) .ys-chat-center > div:first-child { background: rgba(249,255,255,.78) !important; border-color: rgba(68,136,148,.18) !important; }
+html:not(.dark) .ys-mobile-nav { background: rgba(246,253,254,.9) !important; border-color: rgba(71,138,149,.2) !important; box-shadow: 0 18px 48px rgba(40,86,96,.16) !important; }
+html:not(.dark) .ys-mobile-nav-item { color: rgba(31,74,84,.7) !important; }
+html:not(.dark) .ys-mobile-nav-item[data-active="true"] { color: #12343d !important; }
+html:not(.dark) .ys-player-shell, html:not(.dark) .ys-player-mini-shell {
+  color: #17343e !important; border-color: rgba(75,141,151,.22) !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.9), rgba(225,241,243,.86)) !important;
+  box-shadow: 0 18px 48px rgba(40,86,96,.17), inset 0 1px 0 white !important;
 }
