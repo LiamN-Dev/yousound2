@@ -94,6 +94,16 @@ export const ChatHub: React.FC = () => {
   const prevMessagesLengthRef = useRef(0);
   const messageCursorRef = useRef<{ threadId: string | null; createdAt: string | null }>({ threadId: null, createdAt: null });
   const messageLoadSequenceRef = useRef(0);
+  const normalizedThreadQuery = threadSearchQuery.trim().toLowerCase();
+  const visibleThreads = threads.filter(thread => {
+    const partner = thread.user1Id === currentUser?.id ? thread.user2Username : thread.user1Username;
+    return !normalizedThreadQuery || [partner, thread.lastMessage, thread.id].some(value => String(value || '').toLowerCase().includes(normalizedThreadQuery));
+  });
+  const normalizedFeedQuery = masterFeedQuery.trim().toLowerCase();
+  const filteredModerationMessages = allModerationMessages.filter(message =>
+    !normalizedFeedQuery || [message.senderUsername, message.content, message.threadId, message.receiverId]
+      .some(value => String(value || '').toLowerCase().includes(normalizedFeedQuery))
+  );
 
   // Check if a thread has unread incoming messages
   const isThreadUnread = (th: ChatThread) => {
@@ -904,23 +914,25 @@ export const ChatHub: React.FC = () => {
           {/* 2. LIVE MASTER FEED */}
           {adminSubTab === 'live-feed' && (
             <div className="liquid-glass-surface rounded-3xl p-6 sm:p-7 border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">
-                  Live Oversight Master Feed
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Real-time master stream of all user-to-user messages sent across YouSong.
-                </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">Live Oversight Master Feed</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Latest 200 messages across conversations. Refreshes while this panel is open.</p>
+                </div>
+                <label className="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-slate-400 dark:border-white/10 dark:bg-white/[.04] sm:w-80">
+                  <Search className="h-4 w-4 shrink-0" />
+                  <input value={masterFeedQuery} onChange={event => setMasterFeedQuery(event.target.value)} placeholder="Filter sender, message, or thread…" aria-label="Filter Master Feed" className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 dark:text-white" />
+                </label>
               </div>
 
-              {allModerationMessages.length === 0 ? (
+              {filteredModerationMessages.length === 0 ? (
                 <div className="py-12 text-center text-slate-400">
                   <Eye className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                  <p className="text-xs">No chat messages have been recorded yet.</p>
+                  <p className="text-xs">{masterFeedQuery ? 'No messages match that filter.' : 'No chat messages have been recorded yet.'}</p>
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2">
-                  {allModerationMessages.map((msg) => (
+                  {filteredModerationMessages.map((msg) => (
                     <div
                       key={msg.id}
                       className="p-3.5 rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/5 flex items-start justify-between gap-4 hover:border-blue-500/30 transition-colors"
@@ -1433,11 +1445,15 @@ export const ChatHub: React.FC = () => {
                   </h3>
                 </div>
               </div>
+              <label className="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-slate-400 dark:border-white/10 dark:bg-white/[.04]">
+                <Search className="h-4 w-4 shrink-0" />
+                <input value={threadSearchQuery} onChange={event => setThreadSearchQuery(event.target.value)} placeholder="Find a conversation…" aria-label="Search conversations" className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 dark:text-white" />
+              </label>
 
-              {threads.length === 0 ? (
+              {visibleThreads.length === 0 ? (
                 <div className="py-8 text-center text-slate-400">
                   <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                  <p className="text-xs">No active conversations.</p>
+                  <p className="text-xs">{threadSearchQuery ? 'No conversations match that search.' : 'No active conversations.'}</p>
                   <button
                     onClick={() => setIsRequestModalOpen(true)}
                     className="mt-2 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
@@ -1447,7 +1463,7 @@ export const ChatHub: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1">
-                  {threads.map((th) => {
+                  {visibleThreads.map((th) => {
                     const partnerName = (th.user1Id === currentUser?.id ? th.user2Username : th.user1Username) || 'User';
                     const isSelected = th.id === activeThreadId;
                     const hasUnread = isThreadUnread(th);
