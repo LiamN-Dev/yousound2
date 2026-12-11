@@ -24,6 +24,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { storage } from '../services/storage';
 import { MarkdownMessage } from './MarkdownMessage';
+import { ElementalShutdownSequence } from './ElementalShutdownSequence';
 import { User, ChatRequest, ChatThread, ChatMessage, ChatPairingBlock } from '../types';
 
 type ChatSafetyFlag = { id: string; threadId: string; senderUsername: string; receiverId: string; category: string; severity: 'high' | 'medium' | 'unverified'; reason: string; excerpt: string; createdAt: string; status: 'open' | 'dismissed'; lockedByAi?: boolean };
@@ -42,6 +43,7 @@ export const ChatHub: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [allModerationMessages, setAllModerationMessages] = useState<ChatMessage[]>([]);
   const [masterFeedQuery, setMasterFeedQuery] = useState('');
+  const [threadSearchQuery, setThreadSearchQuery] = useState('');
   const [pairingBlocks, setPairingBlocks] = useState<ChatPairingBlock[]>([]);
   const [moderationFlags, setModerationFlags] = useState<ChatSafetyFlag[]>([]);
   const [moderationError, setModerationError] = useState('');
@@ -53,9 +55,7 @@ export const ChatHub: React.FC = () => {
   const [sendError, setSendError] = useState<string | null>(null);
   const [shutdownChallengeToken, setShutdownChallengeToken] = useState('');
   const [shutdownConfirmText, setShutdownConfirmText] = useState('');
-  const [shutdownElementStep, setShutdownElementStep] = useState(0);
-  const shutdownElements = ['H', 'He', 'Fr', 'Og'] as const;
-  const advanceShutdownElement = (symbol: string) => setShutdownElementStep(current => symbol === shutdownElements[current] ? current + 1 : symbol === 'H' ? 1 : 0);
+  const [shutdownElementProgress, setShutdownElementProgress] = useState(0);
   const [shutdownDataAcknowledged, setShutdownDataAcknowledged] = useState(false);
   const [shutdownConfirmBusy, setShutdownConfirmBusy] = useState(false);
   const [shutdownConfirmFeedback, setShutdownConfirmFeedback] = useState('');
@@ -94,6 +94,18 @@ export const ChatHub: React.FC = () => {
 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const prevMessagesLengthRef = useRef(0);
+  const messageCursorRef = useRef<{ threadId: string | null; createdAt: string | null }>({ threadId: null, createdAt: null });
+  const messageLoadSequenceRef = useRef(0);
+  const normalizedThreadQuery = threadSearchQuery.trim().toLowerCase();
+  const visibleThreads = threads.filter(thread => {
+    const partner = thread.user1Id === currentUser?.id ? thread.user2Username : thread.user1Username;
+    return !normalizedThreadQuery || [partner, thread.lastMessage, thread.id].some(value => String(value || '').toLowerCase().includes(normalizedThreadQuery));
+  });
+  const normalizedFeedQuery = masterFeedQuery.trim().toLowerCase();
+  const filteredModerationMessages = allModerationMessages.filter(message =>
+    !normalizedFeedQuery || [message.senderUsername, message.content, message.threadId, message.receiverId]
+      .some(value => String(value || '').toLowerCase().includes(normalizedFeedQuery))
+  );
 
   // Check if a thread has unread incoming messages
   const isThreadUnread = (th: ChatThread) => {
@@ -170,12 +182,30 @@ export const ChatHub: React.FC = () => {
     }
   }, [currentUser, isAdmin, adminViewMode, adminSubTab, activeThreadId]);
 
-  // Load active thread messages
+  // Load only messages newer than the last cursor, with a small overlap to avoid
+  // losing messages that share a timestamp. Merge by ID to prevent duplicates.
   const loadActiveMessages = useCallback(async () => {
     if (!activeThreadId) return;
+    const requestedThreadId = activeThreadId;
+    if (messageCursorRef.current.threadId !== requestedThreadId) {
+      messageCursorRef.current = { threadId: requestedThreadId, createdAt: null };
+      setMessages([]);
+    }
+    const cursor = messageCursorRef.current.createdAt;
+    const requestSequence = ++messageLoadSequenceRef.current;
     try {
-      const msgs = await storage.getChatMessages(activeThreadId);
-      setMessages(msgs);
+      const msgs = await storage.getChatMessages(requestedThreadId, cursor);
+      if (requestSequence !== messageLoadSequenceRef.current || messageCursorRef.current.threadId !== requestedThreadId) return;
+      setMessages(previous => {
+        const combined = cursor ? new Map(previous.map(message => [message.id, message])) : new Map<string, ChatMessage>();
+        msgs.forEach(message => combined.set(message.id, message));
+        return Array.from(combined.values()).sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      });
+      const newest = msgs.reduce<string | null>((latest, message) => {
+        if (!latest || Date.parse(message.createdAt) > Date.parse(latest)) return message.createdAt;
+        return latest;
+      }, cursor);
+      if (newest) messageCursorRef.current = { threadId: requestedThreadId, createdAt: newest };
       setSendError(null);
     } catch (e: any) {
       console.error('Failed to load messages:', e);
@@ -183,25 +213,34 @@ export const ChatHub: React.FC = () => {
     }
   }, [activeThreadId]);
 
-  // Keep conversation lists and moderation snapshots on a slower cadence.
-  // Skip background polling in hidden tabs to avoid burning Supabase egress.
+  // Conversation lists and admin summaries update less often than the open transcript.
+  // Hidden tabs do not poll the database.
   useEffect(() => {
     const refreshLists = () => {
       if (document.visibilityState === 'visible') void loadChatData();
     };
+    const handleVisibility = () => { if (document.visibilityState === 'visible') refreshLists(); };
     refreshLists();
     const interval = window.setInterval(refreshLists, isAdmin && adminViewMode === 'oversight' ? 30000 : 20000);
-    return () => window.clearInterval(interval);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [loadChatData, isAdmin, adminViewMode]);
 
-  // The open conversation refreshes separately, without re-downloading every list/feed.
+  // Only the active conversation is refreshed, using its timestamp cursor.
   useEffect(() => {
     if (!activeThreadId) return;
     const refreshMessages = () => {
       if (document.visibilityState === 'visible') void loadActiveMessages();
     };
     const interval = window.setInterval(refreshMessages, 8000);
-    return () => window.clearInterval(interval);
+    document.addEventListener('visibilitychange', refreshMessages);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshMessages);
+    };
   }, [activeThreadId, loadActiveMessages]);
 
   // Load messages when activeThreadId changes
@@ -291,9 +330,7 @@ export const ChatHub: React.FC = () => {
         if (data.action?.type === 'emergency-shutdown-confirmation' && typeof data.action.challengeToken === 'string') {
           setShutdownChallengeToken(data.action.challengeToken);
           setShutdownConfirmText('');
-          setShutdownElementStep(0);
-          setShutdownDataAcknowledged(false);
-          setShutdownConfirmText('');
+          setShutdownElementProgress(0);
           setShutdownDataAcknowledged(false);
           setShutdownConfirmFeedback('');
         }
@@ -322,7 +359,8 @@ export const ChatHub: React.FC = () => {
 
     if (res.success && res.message) {
       setMessageInput('');
-      setMessages((prev) => [...prev, res.message!]);
+      setMessages((prev) => [...prev.filter(message => message.id !== res.message!.id), res.message!]);
+      messageCursorRef.current = { threadId: activeThreadId, createdAt: res.message.createdAt };
       // Update thread last message locally
       setThreads((prev) =>
         prev.map((t) =>
@@ -337,7 +375,7 @@ export const ChatHub: React.FC = () => {
   };
 
   const confirmTrustedShutdown = async () => {
-    if (!shutdownChallengeToken || shutdownConfirmText.trim() !== 'SHUT DOWN YOU SONG' || shutdownElementStep !== 4 || !shutdownDataAcknowledged || shutdownConfirmBusy) return;
+    if (!shutdownChallengeToken || shutdownConfirmText.trim() !== 'SHUT DOWN YOU SONG' || shutdownElementProgress !== 4 || !shutdownDataAcknowledged || shutdownConfirmBusy) return;
     setShutdownConfirmBusy(true);
     setShutdownConfirmFeedback('');
     try {
@@ -355,7 +393,7 @@ export const ChatHub: React.FC = () => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.error || 'Shutdown was not activated.');
       setShutdownChallengeToken('');
-      setShutdownElementStep(0);
+      setShutdownElementProgress(0);
       const successMessage = {
         id: 'trusted-shutdown-success-' + Date.now(),
         threadId: activeThreadId,
@@ -883,23 +921,23 @@ export const ChatHub: React.FC = () => {
             <div className="liquid-glass-surface rounded-3xl p-6 sm:p-7 border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">Master Feed</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Latest 200 messages across conversations. Refreshes while this view is open.</p>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">Live Oversight Master Feed</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Latest 200 messages across conversations. Refreshes while this panel is open.</p>
                 </div>
-                <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-slate-400 dark:border-white/10 dark:bg-white/[.04] sm:w-80">
+                <label className="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-slate-400 dark:border-white/10 dark:bg-white/[.04] sm:w-80">
                   <Search className="h-4 w-4 shrink-0" />
-                  <input value={masterFeedQuery} onChange={event => setMasterFeedQuery(event.target.value)} placeholder="Filter sender, message, or thread…" aria-label="Filter master feed" className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 dark:text-white" />
+                  <input value={masterFeedQuery} onChange={event => setMasterFeedQuery(event.target.value)} placeholder="Filter sender, message, or thread…" aria-label="Filter Master Feed" className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 dark:text-white" />
                 </label>
               </div>
 
-              {allModerationMessages.filter(msg => { const q = masterFeedQuery.trim().toLowerCase(); return !q || [msg.senderUsername, msg.content, msg.threadId, msg.receiverId].some(value => String(value || '').toLowerCase().includes(q)); }).length === 0 ? (
+              {filteredModerationMessages.length === 0 ? (
                 <div className="py-12 text-center text-slate-400">
                   <Eye className="w-10 h-10 mx-auto mb-2 opacity-40" />
                   <p className="text-xs">{masterFeedQuery ? 'No messages match that filter.' : 'No chat messages have been recorded yet.'}</p>
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2">
-                  {allModerationMessages.filter(msg => { const q = masterFeedQuery.trim().toLowerCase(); return !q || [msg.senderUsername, msg.content, msg.threadId, msg.receiverId].some(value => String(value || '').toLowerCase().includes(q)); }).map((msg) => (
+                  {filteredModerationMessages.map((msg) => (
                     <div
                       key={msg.id}
                       className="p-3.5 rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/5 flex items-start justify-between gap-4 hover:border-blue-500/30 transition-colors"
@@ -1412,11 +1450,15 @@ export const ChatHub: React.FC = () => {
                   </h3>
                 </div>
               </div>
+              <label className="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-slate-400 dark:border-white/10 dark:bg-white/[.04]">
+                <Search className="h-4 w-4 shrink-0" />
+                <input value={threadSearchQuery} onChange={event => setThreadSearchQuery(event.target.value)} placeholder="Find a conversation…" aria-label="Search conversations" className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 dark:text-white" />
+              </label>
 
-              {threads.length === 0 ? (
+              {visibleThreads.length === 0 ? (
                 <div className="py-8 text-center text-slate-400">
                   <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                  <p className="text-xs">No active conversations.</p>
+                  <p className="text-xs">{threadSearchQuery ? 'No conversations match that search.' : 'No active conversations.'}</p>
                   <button
                     onClick={() => setIsRequestModalOpen(true)}
                     className="mt-2 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
@@ -1426,7 +1468,7 @@ export const ChatHub: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1">
-                  {threads.map((th) => {
+                  {visibleThreads.map((th) => {
                     const partnerName = (th.user1Id === currentUser?.id ? th.user2Username : th.user1Username) || 'User';
                     const isSelected = th.id === activeThreadId;
                     const hasUnread = isThreadUnread(th);
@@ -2074,13 +2116,7 @@ export const ChatHub: React.FC = () => {
               <div><h2 id="trusted-shutdown-title" className="text-lg font-bold">Emergency shutdown confirmation</h2><p className="text-[10px] font-bold uppercase tracking-wider text-rose-200/70">Trusted Operator · expires in 2 minutes</p></div>
             </div>
             <p className="text-xs leading-5 text-slate-300">This takes the entire YouSound site offline for everyone. Your music, accounts, and database data remain stored, but the site will remain offline until an administrator changes EMERGENCY_RECOVERY.txt in GitHub and deploys a new commit.</p>
-            <div className="space-y-2 rounded-2xl border border-rose-300/15 bg-black/20 p-3">
-              <p className="text-xs font-semibold text-slate-200">Elemental shutdown sequence</p>
-              <div className="grid grid-cols-4 gap-2">
-                {shutdownElements.map((symbol, index) => <button key={symbol} type="button" onClick={() => advanceShutdownElement(symbol)} className={'rounded-xl border px-2 py-2 text-center transition ' + (shutdownElementStep > index ? 'border-emerald-300/40 bg-emerald-400/15 text-emerald-100' : 'border-rose-300/20 bg-black/25 text-white hover:bg-rose-400/10')}><span className="block text-base font-bold">{shutdownElementStep > index ? '✓' : symbol}</span><span className="mt-1 block text-[9px] text-slate-400">{[1, 2, 87, 118][index]}</span></button>)}
-              </div>
-              <p className="text-[10px] text-slate-400">Select H → He → Fr → Og in order. Progress: {shutdownElementStep}/4.</p>
-            </div>
+            <ElementalShutdownSequence progress={shutdownElementProgress} onProgressChange={setShutdownElementProgress} />
             <label className="block space-y-2">
               <span className="text-xs font-semibold text-slate-200">Type the exact confirmation phrase</span>
               <input value={shutdownConfirmText} onChange={event => setShutdownConfirmText(event.target.value)} placeholder="SHUT DOWN YOU SONG" className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-rose-300/60"/>
@@ -2091,8 +2127,8 @@ export const ChatHub: React.FC = () => {
             </label>
             {shutdownConfirmFeedback && <p role="status" className="rounded-xl border border-rose-300/20 bg-rose-500/10 p-3 text-xs text-rose-100">{shutdownConfirmFeedback}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" disabled={shutdownConfirmBusy} onClick={() => { setShutdownChallengeToken(''); setShutdownElementStep(0); setShutdownConfirmFeedback(''); }} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40">Cancel</button>
-              <button type="button" disabled={shutdownConfirmBusy || shutdownElementStep !== 4 || shutdownConfirmText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged} onClick={() => void confirmTrustedShutdown()} className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-40">{shutdownConfirmBusy ? 'Confirming…' : 'Shut Down YouSound'}</button>
+              <button type="button" disabled={shutdownConfirmBusy} onClick={() => { setShutdownChallengeToken(''); setShutdownElementProgress(0); setShutdownConfirmFeedback(''); }} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40">Cancel</button>
+              <button type="button" disabled={shutdownConfirmBusy || shutdownElementProgress !== 4 || shutdownConfirmText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged} onClick={() => void confirmTrustedShutdown()} className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-40">{shutdownConfirmBusy ? 'Confirming…' : 'Shut Down YouSound'}</button>
             </div>
           </section>
         </div>

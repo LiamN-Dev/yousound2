@@ -436,9 +436,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch {}
     };
 
-    checkUnread();
-    const interval = setInterval(() => { if (document.visibilityState === 'visible') void checkUnread(); }, 20000);
-    return () => clearInterval(interval);
+    const pollUnread = () => { if (document.visibilityState === 'visible') void checkUnread(); };
+    pollUnread();
+    const interval = window.setInterval(pollUnread, 20000);
+    document.addEventListener('visibilitychange', pollUnread);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', pollUnread);
+    };
   }, [currentUser]);
 
   const markChatsRead = () => {
