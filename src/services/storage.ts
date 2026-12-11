@@ -196,13 +196,12 @@ class StorageService {
 
   public async syncWithServer() {
     try {
-      const isAdmin = this.getCurrentSessionUser()?.role === 'admin';
       const [songsRes, plRes, reqRes, popRes, userRes, bannerRes, maintRes, autoTagsRes, spotlightRes] = await Promise.allSettled([
         fetch('/api/songs'),
         fetch('/api/playlists'),
         fetch('/api/requests'),
         fetch('/api/popups'),
-        isAdmin ? fetch('/api/users', { credentials: 'same-origin' }) : Promise.resolve(null),
+        fetch('/api/users', { credentials: 'same-origin' }),
         fetch('/api/banner'),
         fetch('/api/maintenance'),
         fetch('/api/settings/auto-tags'),
