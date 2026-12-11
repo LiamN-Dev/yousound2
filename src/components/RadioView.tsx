@@ -127,6 +127,7 @@ export const RadioView: React.FC<{ active: boolean }> = ({ active }) => {
   };
 
   useEffect(() => {
+    if (!active) return;
     void refreshStations();
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshStations(); }, 30000);
     return () => window.clearInterval(timer);
@@ -335,11 +336,11 @@ export const RadioView: React.FC<{ active: boolean }> = ({ active }) => {
   }, [isAdmin]);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || !active) return;
     void refreshBanList();
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshBanList(); }, 30000);
     return () => window.clearInterval(timer);
-  }, [isAdmin, refreshBanList]);
+  }, [isAdmin, active, refreshBanList]);
 
   useEffect(() => {
     if (!isAdmin || !station?.currentProgram) return;
