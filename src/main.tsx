@@ -3,5 +3,6 @@ import App from './App.tsx';
 import './index.css';
 import './cosmic.css';
 import './premium-orbit.css';
+import './liquid-glass.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -30,7 +30,7 @@ export const ChatCenter: React.FC<{ openAIRequestId?: number; onAIRequestHandled
   }, [openAIRequestId, aiEnabled, onAIRequestHandled]);
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-4 pb-28">
+    <div className="ys-chat-center mx-auto max-w-[1600px] space-y-4 pb-28">
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/75 p-2 shadow-lg">
         <button type="button" className={tabClass(panel === 'messages')} onClick={() => setPanel('messages')} aria-pressed={panel === 'messages'}>
           <MessageSquare className="h-4 w-4" /> Messages

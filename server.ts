@@ -7952,6 +7952,10 @@ app.post('/api/admin/emergency-shutdown', async (req: Request, res: Response) =>
     if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
 
     const confirmationText = String(req.body?.confirmationText || '').trim();
+    const elementSequence = Array.isArray(req.body?.elementSequence) ? req.body.elementSequence : [];
+    if (elementSequence.join(',') !== 'H,He,Fr,Og') {
+      return res.status(400).json({ success: false, error: 'The elemental shutdown sequence is incomplete or out of order.' });
+    }
     if (confirmationText !== 'SHUT DOWN YOU SONG' || req.body?.confirmDataRetained !== true) {
       return res.status(400).json({ success: false, error: 'Both shutdown verification steps are required.' });
     }
@@ -8383,6 +8387,7 @@ app.get('/api/chat/threads', async (req: Request, res: Response) => {
   try {
     const session = getAuthUser(req);
     if (!session) return res.status(401).json({ error: 'Please sign in again.' });
+    res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
 
     const account = await getUserByUid(session.uid);
     if (isActiveChatAccount(account)) {
@@ -8450,6 +8455,10 @@ app.post('/api/emergency-shutdown/trusted-confirm', async (req: Request, res: Re
       return res.status(403).json({ success: false, error: 'This account is no longer authorized as a Trusted Operator.' });
     }
 
+    const elementSequence = Array.isArray(req.body?.elementSequence) ? req.body.elementSequence : [];
+    if (elementSequence.join(',') !== 'H,He,Fr,Og') {
+      return res.status(400).json({ success: false, error: 'The elemental shutdown sequence is incomplete or out of order.' });
+    }
     if (String(req.body?.confirmationText || '').trim() !== 'SHUT DOWN YOU SONG' || req.body?.confirmDataRetained !== true) {
       return res.status(400).json({ success: false, error: 'Both shutdown confirmation steps are required.' });
     }
@@ -8646,15 +8655,19 @@ app.get('/api/chat/messages/:threadId', async (req: Request, res: Response) => {
     const { threadId } = req.params;
     const me = getAuthUser(req);
     if (!me) return res.status(401).json({ error: 'Please sign in again.' });
-    if (me.role !== 'admin') {
+    res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
+    const currentAccount = await getUserByUid(me.uid);
+    if (!currentAccount) return res.status(401).json({ error: 'Your account could not be verified. Sign in again.' });
+    const isCurrentAdmin = currentAccount.role === 'admin' && !currentAccount.isSuspended && !currentAccount.isLocked;
+    if (!isCurrentAdmin) {
       const thread: any = await getChatThreadByIdDb(threadId);
-      if (!thread || (thread.user1Id !== me.uid && thread.user2Id !== me.uid)) {
+      if (!thread || (thread.user1Id !== currentAccount.uid && thread.user2Id !== currentAccount.uid)) {
         return res.status(403).json({ error: 'You are not part of this conversation' });
       }
-      if ((!me.isApproved || me.isSuspended || me.isLocked) && !thread.isAppealThread) {
+      if ((!currentAccount.isApproved || currentAccount.isSuspended || currentAccount.isLocked) && !thread.isAppealThread) {
         return res.status(403).json({ error: 'This account may only read its own suspension appeal.' });
       }
-      if (me.chatBlocked && !thread.isAppealThread) {
+      if (currentAccount.chatBlocked && !thread.isAppealThread) {
         return res.status(403).json({ error: 'Your account is blocked from chat.' });
       }
     }
@@ -8683,7 +8696,10 @@ app.delete('/api/chat/messages/:id', async (req: Request, res: Response) => {
 app.get('/api/chat/messages-all', async (_req: Request, res: Response) => {
   try {
     if (!isAdminReq(_req)) return res.status(403).json({ error: 'Administrators only.' });
-    const messages = await getAllChatMessagesDb(5000);
+    const requestedLimit = Number.parseInt(String(_req.query.limit || '200'), 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.max(25, Math.min(300, requestedLimit)) : 200;
+    const messages = await getAllChatMessagesDb(limit);
+    res.set('Cache-Control', 'private, no-store');
     res.json({ messages });
   } catch (error: any) {
     console.error('Get all messages error:', error);

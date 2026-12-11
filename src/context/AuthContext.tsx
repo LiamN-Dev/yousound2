@@ -137,9 +137,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn('Initial server hydration deferred:', error);
     });
     const interval = setInterval(() => {
-      storage.syncWithServer();
-    }, 15000);
-    const statusInterval = setInterval(() => { void storage.refreshSessionStatus(); }, 3000);
+      if (document.visibilityState === 'visible') void storage.syncWithServer();
+    }, 60000);
+    const statusInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') void storage.refreshSessionStatus();
+    }, 20000);
     const expInterval = setInterval(() => {
       const liveUser = storage.getCurrentSessionUser();
       const currentActive = storage.getActivePopupsForUser(liveUser?.id);
@@ -435,7 +437,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     checkUnread();
-    const interval = setInterval(checkUnread, 4000);
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') void checkUnread(); }, 20000);
     return () => clearInterval(interval);
   }, [currentUser]);
 

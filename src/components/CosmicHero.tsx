@@ -12,18 +12,18 @@ export const CosmicHero: React.FC<CosmicHeroProps> = ({ onExploreLibrary, onOpen
     <div className="ys-cosmic-corner ys-cosmic-corner-tl" aria-hidden="true" />
     <div className="ys-cosmic-corner ys-cosmic-corner-br" aria-hidden="true" />
     <div className="ys-cosmic-topline">
-      <span><span className="ys-cosmic-status-dot" /> YOUSOUND NETWORK <span className="ys-cosmic-topline-separator">/</span> AUDIO DIVISION</span>
+      <span><span className="ys-cosmic-status-dot" /> YOUSOUND / DIGITAL AUDIO SPACE</span>
       <span className="ys-cosmic-transmission"><Activity size={12} /> TRANSMISSION ACTIVE</span>
     </div>
     <div className="ys-cosmic-layout">
       <div className="ys-cosmic-copy">
-        <div className="ys-cosmic-eyebrow"><Sparkles size={13} /> YOUR FREQUENCY. YOUR UNIVERSE.</div>
-        <p className="ys-cosmic-index">SIGNAL 001 <span>—</span> THE LISTENING EXPERIENCE</p>
-        <h1 id="ys-cosmic-title" className="ys-cosmic-title">Sound,<br /><span>unbound.</span></h1>
-        <p className="ys-cosmic-description">Discover the next track, build your own atmosphere, and tune in to a world built around sound.</p>
+        <div className="ys-cosmic-eyebrow"><Sparkles size={13} /> A PERSONAL AUDIO ENVIRONMENT</div>
+        <p className="ys-cosmic-index">ORBIT 01 <span>—</span> A NEW WAY TO LISTEN</p>
+        <h1 id="ys-cosmic-title" className="ys-cosmic-title">Your sound,<br /><span>reimagined.</span></h1>
+        <p className="ys-cosmic-description">Explore your library, move through live radio, and shape a listening space that feels entirely yours.</p>
         <div className="ys-cosmic-actions">
-          <button type="button" className="ys-cosmic-primary" onClick={onExploreLibrary}>EXPLORE THE LIBRARY <ArrowDown size={15} /></button>
-          <button type="button" className="ys-cosmic-secondary" onClick={onOpenRadio}><Headphones size={15} /> ENTER LIVE RADIO</button>
+          <button type="button" className="ys-cosmic-primary" onClick={onExploreLibrary}>EXPLORE YOUR LIBRARY <ArrowDown size={15} /></button>
+          <button type="button" className="ys-cosmic-secondary" onClick={onOpenRadio}><Headphones size={15} /> OPEN LIVE RADIO</button>
         </div>
         <div className="ys-cosmic-stats" aria-label="YouSound features">
           <div><span className="ys-cosmic-stat-number">01</span><span className="ys-cosmic-stat-label">THE LIBRARY</span></div>

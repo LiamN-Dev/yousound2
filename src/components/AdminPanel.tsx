@@ -149,6 +149,9 @@ export const AdminPanel: React.FC = () => {
   // Emergency shutdown uses two separate verification screens before any request is sent.
   const [shutdownVerificationStep, setShutdownVerificationStep] = useState<0 | 1 | 2>(0);
   const [shutdownVerificationText, setShutdownVerificationText] = useState('');
+  const [shutdownElementStep, setShutdownElementStep] = useState(0);
+  const shutdownElements = ['H', 'He', 'Fr', 'Og'] as const;
+  const advanceShutdownElement = (symbol: string) => setShutdownElementStep(current => symbol === shutdownElements[current] ? current + 1 : symbol === 'H' ? 1 : 0);
   const [shutdownDataAcknowledged, setShutdownDataAcknowledged] = useState(false);
   const [shutdownSubmitting, setShutdownSubmitting] = useState(false);
   const [shutdownFeedback, setShutdownFeedback] = useState<string | null>(null);
@@ -421,6 +424,7 @@ export const AdminPanel: React.FC = () => {
   const beginEmergencyShutdown = () => {
     setShutdownFeedback(null);
     setShutdownVerificationText('');
+    setShutdownElementStep(0);
     setShutdownDataAcknowledged(false);
     setShutdownVerificationStep(1);
   };
@@ -429,11 +433,12 @@ export const AdminPanel: React.FC = () => {
     if (shutdownSubmitting) return;
     setShutdownVerificationStep(0);
     setShutdownVerificationText('');
+    setShutdownElementStep(0);
     setShutdownDataAcknowledged(false);
   };
 
   const handleEmergencyShutdown = async () => {
-    if (shutdownVerificationText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged || shutdownSubmitting) return;
+    if (shutdownVerificationText.trim() !== 'SHUT DOWN YOU SONG' || shutdownElementStep !== 4 || !shutdownDataAcknowledged || shutdownSubmitting) return;
     setShutdownSubmitting(true);
     setShutdownFeedback(null);
     try {
@@ -444,6 +449,7 @@ export const AdminPanel: React.FC = () => {
         body: JSON.stringify({
           confirmationText: shutdownVerificationText.trim(),
           confirmDataRetained: shutdownDataAcknowledged,
+          elementSequence: ['H', 'He', 'Fr', 'Og'],
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -1781,6 +1787,13 @@ export const AdminPanel: React.FC = () => {
             ) : (
               <>
                 <div className="space-y-3 rounded-2xl border border-rose-500/25 bg-rose-950/20 p-4">
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-slate-200">Elemental shutdown sequence</p>
+                    <div className="grid grid-cols-4 gap-2">
+                      {shutdownElements.map((symbol, index) => <button key={symbol} type="button" onClick={() => advanceShutdownElement(symbol)} className={'rounded-xl border px-2 py-3 text-center transition ' + (shutdownElementStep > index ? 'border-emerald-300/40 bg-emerald-400/15 text-emerald-100' : 'border-rose-300/20 bg-black/25 text-white hover:bg-rose-400/10')}><span className="block text-lg font-bold">{shutdownElementStep > index ? '✓' : symbol}</span><span className="mt-1 block text-[9px] text-slate-400">{[1, 2, 87, 118][index]}</span></button>)}
+                    </div>
+                    <p className="text-[10px] text-slate-400">Select H → He → Fr → Og in order. Progress: {shutdownElementStep}/4.</p>
+                  </div>
                   <label className="block text-xs font-semibold text-slate-200" htmlFor="shutdown-confirmation-text">
                     Type <span className="font-mono text-rose-300">SHUT DOWN YOU SONG</span> exactly to confirm.
                   </label>
@@ -1811,7 +1824,7 @@ export const AdminPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleEmergencyShutdown}
-                      disabled={shutdownSubmitting || shutdownVerificationText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged}
+                      disabled={shutdownSubmitting || shutdownElementStep !== 4 || shutdownVerificationText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged}
                       className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {shutdownSubmitting ? 'Activating shutdown…' : 'Confirm · Take Site Offline'}

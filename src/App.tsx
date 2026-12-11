@@ -524,7 +524,7 @@ const AppRouteContent: React.FC = () => {
   };
 
   return periodicTableRestricted || route === 'learn'
-    ? <PeriodicTableGate onEnterYouSound={periodicTableRestricted ? () => {} : enterYouSound} />
+    ? <PeriodicTableGate onEnterYouSound={periodicTableRestricted ? () => {} : enterYouSound} canEnterYouSound={!periodicTableRestricted} />
     : <>
         <MainAppContent />
         <button
