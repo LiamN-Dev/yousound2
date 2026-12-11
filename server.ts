@@ -8390,6 +8390,7 @@ app.get('/api/chat/threads', async (req: Request, res: Response) => {
     res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
 
     const account = await getUserByUid(session.uid);
+    if (!account) return res.status(401).json({ error: 'Your account could not be verified. Sign in again.' });
     if (isActiveChatAccount(account)) {
       const aiThread: any = await createOrForceChatThreadDb(
         account.uid,
@@ -8414,8 +8415,9 @@ app.get('/api/chat/threads', async (req: Request, res: Response) => {
       await hideChatThreadForUserDb(account.uid, legacyThreadId).catch(() => undefined);
     }
 
-    if (!isAdminReq(req)) {
-      const threads = await getChatThreadsForUserDb(session.uid);
+    const liveAdmin = account.role === 'admin' && !account.isSuspended && !account.isLocked;
+    if (!liveAdmin) {
+      const threads = await getChatThreadsForUserDb(account.uid);
       return res.json({ threads: account?.chatBlocked ? threads.filter((thread: any) => thread.isAppealThread) : threads });
     }
 
@@ -8671,7 +8673,12 @@ app.get('/api/chat/messages/:threadId', async (req: Request, res: Response) => {
         return res.status(403).json({ error: 'Your account is blocked from chat.' });
       }
     }
-    const messages = await getChatMessagesDb(threadId);
+
+    // Re-read a short overlap around the last timestamp; clients de-duplicate by message ID.
+    // The overlap avoids dropping messages written in the same timestamp millisecond.
+    const rawCursor = typeof req.query.since === 'string' ? Date.parse(req.query.since) : Number.NaN;
+    const since = Number.isFinite(rawCursor) ? new Date(Math.max(0, rawCursor - 1000)) : undefined;
+    const messages = await getChatMessagesDb(threadId, since);
     res.json({ messages });
   } catch (error: any) {
     console.error('Get messages error:', error);
