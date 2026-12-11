@@ -49,9 +49,8 @@ const uses = (e:Element) => {
 };
 const categories = Object.keys(familyStyle) as Family[];
 
-export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ onEnterYouSound }) => {
+export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void; canEnterYouSound?: boolean }> = ({ onEnterYouSound, canEnterYouSound = true }) => {
   const [selected,setSelected] = useState<Element|null>(null);
-  const [hTaps,setHTaps] = useState(0);
   const [elementQuery,setElementQuery] = useState('');
   const [familyFilter,setFamilyFilter] = useState<Family|'all'>('all');
   const visibleElements = elements.filter(element => {
@@ -59,13 +58,8 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ o
     const matchesQuery = !query || element.name.toLowerCase().includes(query) || element.s.toLowerCase().includes(query) || String(element.n) === query;
     return matchesQuery && (familyFilter === 'all' || element.family === familyFilter);
   });
-  const close = () => { setSelected(null); setHTaps(0); };
-  const open = (e:Element) => { setSelected(e); setHTaps(0); };
-  const tapH = () => {
-    const next = hTaps + 1;
-    setHTaps(next);
-    if (next >= 5) onEnterYouSound();
-  };
+  const close = () => setSelected(null);
+  const open = (e:Element) => setSelected(e);
 
   return <div className="ys-periodic-page min-h-screen overflow-x-hidden bg-[#07111f] text-slate-100">
     <div className="pointer-events-none fixed inset-0 opacity-70" style={{background:'radial-gradient(circle at 18% 8%,rgba(14,165,233,.13),transparent 32rem),radial-gradient(circle at 85% 90%,rgba(139,92,246,.12),transparent 34rem)'}} />
@@ -76,6 +70,7 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ o
           <div><div className="text-[10px] font-bold uppercase tracking-[.28em] text-cyan-300/75">YOUSOUND SCIENCE</div><h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">Periodic Table of Elements</h1></div>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-slate-400"><span className="h-2 w-2 rounded-full bg-emerald-400"/>{elements.length} elements · Reference guide</div>
+        {canEnterYouSound && <button type="button" onClick={onEnterYouSound} className="rounded-full border border-cyan-200/25 bg-cyan-300/10 px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.16em] text-cyan-100 shadow-lg shadow-cyan-950/20 transition hover:border-cyan-200/50 hover:bg-cyan-300/20">Open YouSound <span aria-hidden="true">↗</span></button>}
       </header>
 
       <section className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -124,7 +119,7 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void }> = ({ o
           <div className="relative flex flex-col gap-6 sm:flex-row">
             <div className={'flex h-36 w-36 shrink-0 flex-col items-center justify-center rounded-3xl border '+familyStyle[selected.family]}>
               <span className="self-start pl-4 text-sm opacity-75">{selected.n}</span>
-              {selected.n===80 ? <div className="flex items-center text-5xl font-semibold leading-none"><button type="button" onClick={tapH} aria-label="Mercury symbol H" className="rounded-md px-0.5 transition hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">H</button><span>g</span></div> : <span className="text-5xl font-semibold leading-none">{selected.s}</span>}
+              <span className="text-5xl font-semibold leading-none">{selected.s}</span>
               <span className="mt-2 text-xs font-medium opacity-80">{selected.name}</span>
             </div>
             <div className="min-w-0 flex-1 pt-1">
