@@ -7952,6 +7952,10 @@ app.post('/api/admin/emergency-shutdown', async (req: Request, res: Response) =>
     if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
 
     const confirmationText = String(req.body?.confirmationText || '').trim();
+    const elementSequence = Array.isArray(req.body?.elementSequence) ? req.body.elementSequence : [];
+    if (elementSequence.join(',') !== 'H,He,Fr,Og') {
+      return res.status(400).json({ success: false, error: 'The elemental shutdown sequence is incomplete or out of order.' });
+    }
     if (confirmationText !== 'SHUT DOWN YOU SONG' || req.body?.confirmDataRetained !== true) {
       return res.status(400).json({ success: false, error: 'Both shutdown verification steps are required.' });
     }
@@ -8451,6 +8455,10 @@ app.post('/api/emergency-shutdown/trusted-confirm', async (req: Request, res: Re
       return res.status(403).json({ success: false, error: 'This account is no longer authorized as a Trusted Operator.' });
     }
 
+    const elementSequence = Array.isArray(req.body?.elementSequence) ? req.body.elementSequence : [];
+    if (elementSequence.join(',') !== 'H,He,Fr,Og') {
+      return res.status(400).json({ success: false, error: 'The elemental shutdown sequence is incomplete or out of order.' });
+    }
     if (String(req.body?.confirmationText || '').trim() !== 'SHUT DOWN YOU SONG' || req.body?.confirmDataRetained !== true) {
       return res.status(400).json({ success: false, error: 'Both shutdown confirmation steps are required.' });
     }
