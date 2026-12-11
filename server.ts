@@ -8657,16 +8657,17 @@ app.get('/api/chat/messages/:threadId', async (req: Request, res: Response) => {
     if (!me) return res.status(401).json({ error: 'Please sign in again.' });
     res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
     const currentAccount = await getUserByUid(me.uid);
-    const isCurrentAdmin = currentAccount?.role === 'admin' && !currentAccount.isSuspended && !currentAccount.isLocked;
+    if (!currentAccount) return res.status(401).json({ error: 'Your account could not be verified. Sign in again.' });
+    const isCurrentAdmin = currentAccount.role === 'admin' && !currentAccount.isSuspended && !currentAccount.isLocked;
     if (!isCurrentAdmin) {
       const thread: any = await getChatThreadByIdDb(threadId);
-      if (!thread || (thread.user1Id !== me.uid && thread.user2Id !== me.uid)) {
+      if (!thread || (thread.user1Id !== currentAccount.uid && thread.user2Id !== currentAccount.uid)) {
         return res.status(403).json({ error: 'You are not part of this conversation' });
       }
-      if ((!me.isApproved || me.isSuspended || me.isLocked) && !thread.isAppealThread) {
+      if ((!currentAccount.isApproved || currentAccount.isSuspended || currentAccount.isLocked) && !thread.isAppealThread) {
         return res.status(403).json({ error: 'This account may only read its own suspension appeal.' });
       }
-      if (me.chatBlocked && !thread.isAppealThread) {
+      if (currentAccount.chatBlocked && !thread.isAppealThread) {
         return res.status(403).json({ error: 'Your account is blocked from chat.' });
       }
     }
