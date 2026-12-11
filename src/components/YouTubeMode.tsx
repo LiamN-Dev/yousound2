@@ -203,6 +203,7 @@ export const YouTubeMode: React.FC<{onClose:()=>void}> = ({onClose}) => {
   }, [section, videos]);
 
   const switchSection = (next:Section) => {
+    setSelected(null);
     setSection(next);
     if(next === 'search') {
       setVideos([]);
