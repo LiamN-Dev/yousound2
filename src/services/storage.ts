@@ -2116,8 +2116,9 @@ class StorageService {
     }
   }
 
-  async getChatMessages(threadId: string): Promise<ChatMessage[]> {
-    const res = await fetch(`/api/chat/messages/${encodeURIComponent(threadId)}`, {
+  async getChatMessages(threadId: string, since?: string | null): Promise<ChatMessage[]> {
+    const cursor = since ? '?since=' + encodeURIComponent(since) : '';
+    const res = await fetch(`/api/chat/messages/${encodeURIComponent(threadId)}${cursor}`, {
       credentials: 'same-origin',
       cache: 'no-store',
     });
