@@ -8387,6 +8387,7 @@ app.get('/api/chat/threads', async (req: Request, res: Response) => {
   try {
     const session = getAuthUser(req);
     if (!session) return res.status(401).json({ error: 'Please sign in again.' });
+    res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
 
     const account = await getUserByUid(session.uid);
     if (isActiveChatAccount(account)) {
@@ -8654,7 +8655,10 @@ app.get('/api/chat/messages/:threadId', async (req: Request, res: Response) => {
     const { threadId } = req.params;
     const me = getAuthUser(req);
     if (!me) return res.status(401).json({ error: 'Please sign in again.' });
-    if (me.role !== 'admin') {
+    res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
+    const currentAccount = await getUserByUid(me.uid);
+    const isCurrentAdmin = currentAccount?.role === 'admin' && !currentAccount.isSuspended && !currentAccount.isLocked;
+    if (!isCurrentAdmin) {
       const thread: any = await getChatThreadByIdDb(threadId);
       if (!thread || (thread.user1Id !== me.uid && thread.user2Id !== me.uid)) {
         return res.status(403).json({ error: 'You are not part of this conversation' });
