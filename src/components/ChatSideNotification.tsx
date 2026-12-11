@@ -25,25 +25,16 @@ export const ChatSideNotification: React.FC<ChatSideNotificationProps> = ({
   const [activeToast, setActiveToast] = useState<ToastMessage | null>(null);
   const knownMessageIdsRef = useRef<Set<string>>(new Set());
   const isInitialLoadRef = useRef(true);
-  const lastUserIdRef = useRef<string | null>(null);
   const toastTimeoutRef = useRef<any>(null);
 
   useEffect(() => {
     if (!currentUser) return;
-    if (lastUserIdRef.current !== currentUser.id) {
-      knownMessageIdsRef.current.clear();
-      isInitialLoadRef.current = true;
-      lastUserIdRef.current = currentUser.id;
-    }
 
     const pollIncoming = async () => {
       if (document.visibilityState !== 'visible') return;
       try {
         const threads = await storage.getChatThreads(currentUser.id);
-        if (!threads || threads.length === 0) {
-          if (isInitialLoadRef.current) isInitialLoadRef.current = false;
-          return;
-        }
+        if (!threads || threads.length === 0) return;
 
         // Thread previews already contain the latest sender, message, and timestamp.
         // Use that metadata instead of downloading every full transcript on every poll.
