@@ -2147,8 +2147,9 @@ class StorageService {
     }
   }
 
-  async getChatMessages(threadId: string): Promise<ChatMessage[]> {
-    const res = await fetch(`/api/chat/messages/${encodeURIComponent(threadId)}`, {
+  async getChatMessages(threadId: string, since?: string | null): Promise<ChatMessage[]> {
+    const cursor = since ? '?since=' + encodeURIComponent(since) : '';
+    const res = await fetch(`/api/chat/messages/${encodeURIComponent(threadId)}${cursor}`, {
       credentials: 'same-origin',
       cache: 'no-store',
     });
@@ -2157,9 +2158,10 @@ class StorageService {
     return Array.isArray(data.messages) ? data.messages : [];
   }
 
-  async getAllChatMessages(): Promise<ChatMessage[]> {
+  async getAllChatMessages(limit = 200): Promise<ChatMessage[]> {
     try {
-      const res = await fetch('/api/chat/messages-all');
+      const safeLimit = Math.max(25, Math.min(300, Math.floor(limit) || 200));
+      const res = await fetch('/api/chat/messages-all?limit=' + safeLimit, { credentials: 'same-origin', cache: 'no-store' });
       const ct = res.headers.get('content-type') || '';
       if (res.ok && ct.includes('application/json')) {
         const data = await res.json();
