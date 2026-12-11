@@ -41,6 +41,8 @@ export const ChatHub: React.FC = () => {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [allModerationMessages, setAllModerationMessages] = useState<ChatMessage[]>([]);
+  const [masterFeedQuery, setMasterFeedQuery] = useState('');
+  const [threadSearchQuery, setThreadSearchQuery] = useState('');
   const [pairingBlocks, setPairingBlocks] = useState<ChatPairingBlock[]>([]);
   const [moderationFlags, setModerationFlags] = useState<ChatSafetyFlag[]>([]);
   const [moderationError, setModerationError] = useState('');
@@ -90,6 +92,8 @@ export const ChatHub: React.FC = () => {
 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const prevMessagesLengthRef = useRef(0);
+  const messageCursorRef = useRef<{ threadId: string | null; createdAt: string | null }>({ threadId: null, createdAt: null });
+  const messageLoadSequenceRef = useRef(0);
 
   // Check if a thread has unread incoming messages
   const isThreadUnread = (th: ChatThread) => {
@@ -128,12 +132,12 @@ export const ChatHub: React.FC = () => {
         const [reqs, thrs, allMsgs, blocks] = await Promise.allSettled([
           storage.getChatRequests(),
           storage.getChatThreads(),
-          storage.getAllChatMessages(),
+          adminSubTab === 'live-feed' ? storage.getAllChatMessages(200) : Promise.resolve(null),
           storage.getChatPairingBlocks(),
         ]);
         if (reqs.status === 'fulfilled') setRequests(reqs.value);
         if (thrs.status === 'fulfilled') setThreads(thrs.value);
-        if (allMsgs.status === 'fulfilled') setAllModerationMessages(allMsgs.value);
+        if (allMsgs.status === 'fulfilled' && Array.isArray(allMsgs.value)) setAllModerationMessages(allMsgs.value);
         if (blocks.status === 'fulfilled') setPairingBlocks(blocks.value);
       } else {
         // Load requests and threads independently so one restricted/failed endpoint
@@ -164,14 +168,32 @@ export const ChatHub: React.FC = () => {
       setSendError(e?.message || 'Chat data could not be loaded.');
       if (isAdmin && adminViewMode === 'oversight') setModerationError(e?.message || 'Some community oversight data could not be loaded.');
     }
-  }, [currentUser, isAdmin, adminViewMode, activeThreadId]);
+  }, [currentUser, isAdmin, adminViewMode, adminSubTab, activeThreadId]);
 
-  // Load active thread messages
+  // Load only messages newer than the last cursor, with a small overlap to avoid
+  // losing messages that share a timestamp. Merge by ID to prevent duplicates.
   const loadActiveMessages = useCallback(async () => {
     if (!activeThreadId) return;
+    const requestedThreadId = activeThreadId;
+    if (messageCursorRef.current.threadId !== requestedThreadId) {
+      messageCursorRef.current = { threadId: requestedThreadId, createdAt: null };
+      setMessages([]);
+    }
+    const cursor = messageCursorRef.current.createdAt;
+    const requestSequence = ++messageLoadSequenceRef.current;
     try {
-      const msgs = await storage.getChatMessages(activeThreadId);
-      setMessages(msgs);
+      const msgs = await storage.getChatMessages(requestedThreadId, cursor);
+      if (requestSequence !== messageLoadSequenceRef.current || messageCursorRef.current.threadId !== requestedThreadId) return;
+      setMessages(previous => {
+        const combined = cursor ? new Map(previous.map(message => [message.id, message])) : new Map<string, ChatMessage>();
+        msgs.forEach(message => combined.set(message.id, message));
+        return Array.from(combined.values()).sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      });
+      const newest = msgs.reduce<string | null>((latest, message) => {
+        if (!latest || Date.parse(message.createdAt) > Date.parse(latest)) return message.createdAt;
+        return latest;
+      }, cursor);
+      if (newest) messageCursorRef.current = { threadId: requestedThreadId, createdAt: newest };
       setSendError(null);
     } catch (e: any) {
       console.error('Failed to load messages:', e);
@@ -179,18 +201,35 @@ export const ChatHub: React.FC = () => {
     }
   }, [activeThreadId]);
 
-  // Initial & periodic sync polling (every 3.5s for real-time feel)
+  // Conversation lists and admin summaries update less often than the open transcript.
+  // Hidden tabs do not poll the database.
   useEffect(() => {
-    loadChatData();
-    const interval = setInterval(() => {
-      loadChatData();
-      if (activeThreadId) {
-        loadActiveMessages();
-      }
-    }, 3500);
+    const refreshLists = () => {
+      if (document.visibilityState === 'visible') void loadChatData();
+    };
+    const handleVisibility = () => { if (document.visibilityState === 'visible') refreshLists(); };
+    refreshLists();
+    const interval = window.setInterval(refreshLists, isAdmin && adminViewMode === 'oversight' ? 30000 : 20000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [loadChatData, isAdmin, adminViewMode]);
 
-    return () => clearInterval(interval);
-  }, [loadChatData, loadActiveMessages, activeThreadId]);
+  // Only the active conversation is refreshed, using its timestamp cursor.
+  useEffect(() => {
+    if (!activeThreadId) return;
+    const refreshMessages = () => {
+      if (document.visibilityState === 'visible') void loadActiveMessages();
+    };
+    const interval = window.setInterval(refreshMessages, 8000);
+    document.addEventListener('visibilitychange', refreshMessages);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshMessages);
+    };
+  }, [activeThreadId, loadActiveMessages]);
 
   // Load messages when activeThreadId changes
   useEffect(() => {
@@ -307,7 +346,8 @@ export const ChatHub: React.FC = () => {
 
     if (res.success && res.message) {
       setMessageInput('');
-      setMessages((prev) => [...prev, res.message!]);
+      setMessages((prev) => [...prev.filter(message => message.id !== res.message!.id), res.message!]);
+      messageCursorRef.current = { threadId: activeThreadId, createdAt: res.message.createdAt };
       // Update thread last message locally
       setThreads((prev) =>
         prev.map((t) =>
