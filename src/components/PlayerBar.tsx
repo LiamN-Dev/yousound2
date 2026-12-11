@@ -99,7 +99,7 @@ export const PlayerBar: React.FC = () => {
       {/* Minimized Floating Pill or Full Floating Studio Player Bar */}
       {isMinimized ? (
         <div className="fixed bottom-4 right-4 z-40 animate-in fade-in slide-in-from-bottom-2">
-          <div className="flex items-center gap-3 p-2.5 pr-4 bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl backdrop-blur-xl">
+          <div className="ys-player-mini-shell flex items-center gap-3 p-2.5 pr-4 bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl backdrop-blur-xl">
             <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs">
               <MediaCover
                 src={currentSong.coverUrl}
