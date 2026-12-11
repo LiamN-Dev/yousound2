@@ -8683,7 +8683,10 @@ app.delete('/api/chat/messages/:id', async (req: Request, res: Response) => {
 app.get('/api/chat/messages-all', async (_req: Request, res: Response) => {
   try {
     if (!isAdminReq(_req)) return res.status(403).json({ error: 'Administrators only.' });
-    const messages = await getAllChatMessagesDb(5000);
+    const requestedLimit = Number.parseInt(String(_req.query.limit || '200'), 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.max(25, Math.min(300, requestedLimit)) : 200;
+    const messages = await getAllChatMessagesDb(limit);
+    res.set('Cache-Control', 'private, no-store');
     res.json({ messages });
   } catch (error: any) {
     console.error('Get all messages error:', error);
