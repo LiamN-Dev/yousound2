@@ -53,6 +53,9 @@ export const ChatHub: React.FC = () => {
   const [sendError, setSendError] = useState<string | null>(null);
   const [shutdownChallengeToken, setShutdownChallengeToken] = useState('');
   const [shutdownConfirmText, setShutdownConfirmText] = useState('');
+  const [shutdownElementStep, setShutdownElementStep] = useState(0);
+  const shutdownElements = ['H', 'He', 'Fr', 'Og'] as const;
+  const advanceShutdownElement = (symbol: string) => setShutdownElementStep(current => symbol === shutdownElements[current] ? current + 1 : symbol === 'H' ? 1 : 0);
   const [shutdownDataAcknowledged, setShutdownDataAcknowledged] = useState(false);
   const [shutdownConfirmBusy, setShutdownConfirmBusy] = useState(false);
   const [shutdownConfirmFeedback, setShutdownConfirmFeedback] = useState('');
@@ -287,6 +290,7 @@ export const ChatHub: React.FC = () => {
         setMessageInput('');
         if (data.action?.type === 'emergency-shutdown-confirmation' && typeof data.action.challengeToken === 'string') {
           setShutdownChallengeToken(data.action.challengeToken);
+          setShutdownElementStep(0);
           setShutdownConfirmText('');
           setShutdownDataAcknowledged(false);
           setShutdownConfirmFeedback('');
@@ -331,7 +335,7 @@ export const ChatHub: React.FC = () => {
   };
 
   const confirmTrustedShutdown = async () => {
-    if (!shutdownChallengeToken || shutdownConfirmText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged || shutdownConfirmBusy) return;
+    if (!shutdownChallengeToken || shutdownConfirmText.trim() !== 'SHUT DOWN YOU SONG' || shutdownElementStep !== 4 || !shutdownDataAcknowledged || shutdownConfirmBusy) return;
     setShutdownConfirmBusy(true);
     setShutdownConfirmFeedback('');
     try {
@@ -343,6 +347,7 @@ export const ChatHub: React.FC = () => {
           challengeToken: shutdownChallengeToken,
           confirmationText: shutdownConfirmText.trim(),
           confirmDataRetained: shutdownDataAcknowledged,
+          elementSequence: ['H', 'He', 'Fr', 'Og'],
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -2066,6 +2071,13 @@ export const ChatHub: React.FC = () => {
               <div><h2 id="trusted-shutdown-title" className="text-lg font-bold">Emergency shutdown confirmation</h2><p className="text-[10px] font-bold uppercase tracking-wider text-rose-200/70">Trusted Operator · expires in 2 minutes</p></div>
             </div>
             <p className="text-xs leading-5 text-slate-300">This takes the entire YouSound site offline for everyone. Your music, accounts, and database data remain stored, but the site will remain offline until an administrator changes EMERGENCY_RECOVERY.txt in GitHub and deploys a new commit.</p>
+            <div className="space-y-2 rounded-2xl border border-rose-300/15 bg-black/20 p-3">
+              <p className="text-xs font-semibold text-slate-200">Elemental shutdown sequence</p>
+              <div className="grid grid-cols-4 gap-2">
+                {shutdownElements.map((symbol, index) => <button key={symbol} type="button" onClick={() => advanceShutdownElement(symbol)} className={'rounded-xl border px-2 py-2 text-center transition ' + (shutdownElementStep > index ? 'border-emerald-300/40 bg-emerald-400/15 text-emerald-100' : 'border-rose-300/20 bg-black/25 text-white hover:bg-rose-400/10')}><span className="block text-base font-bold">{shutdownElementStep > index ? '✓' : symbol}</span><span className="mt-1 block text-[9px] text-slate-400">{[1, 2, 87, 118][index]}</span></button>)}
+              </div>
+              <p className="text-[10px] text-slate-400">Select H → He → Fr → Og in order. Progress: {shutdownElementStep}/4.</p>
+            </div>
             <label className="block space-y-2">
               <span className="text-xs font-semibold text-slate-200">Type the exact confirmation phrase</span>
               <input value={shutdownConfirmText} onChange={event => setShutdownConfirmText(event.target.value)} placeholder="SHUT DOWN YOU SONG" className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-rose-300/60"/>
@@ -2076,8 +2088,8 @@ export const ChatHub: React.FC = () => {
             </label>
             {shutdownConfirmFeedback && <p role="status" className="rounded-xl border border-rose-300/20 bg-rose-500/10 p-3 text-xs text-rose-100">{shutdownConfirmFeedback}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" disabled={shutdownConfirmBusy} onClick={() => { setShutdownChallengeToken(''); setShutdownConfirmFeedback(''); }} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40">Cancel</button>
-              <button type="button" disabled={shutdownConfirmBusy || shutdownConfirmText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged} onClick={() => void confirmTrustedShutdown()} className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-40">{shutdownConfirmBusy ? 'Confirming…' : 'Shut Down YouSound'}</button>
+              <button type="button" disabled={shutdownConfirmBusy} onClick={() => { setShutdownChallengeToken(''); setShutdownElementStep(0); setShutdownConfirmFeedback(''); }} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40">Cancel</button>
+              <button type="button" disabled={shutdownConfirmBusy || shutdownElementStep !== 4 || shutdownConfirmText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged} onClick={() => void confirmTrustedShutdown()} className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-40">{shutdownConfirmBusy ? 'Confirming…' : 'Shut Down YouSound'}</button>
             </div>
           </section>
         </div>
