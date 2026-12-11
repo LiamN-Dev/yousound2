@@ -11,7 +11,7 @@ export type TrackedYouTubeVideo = {
 };
 
 type WatchEventName = 'open' | 'play' | 'progress' | 'pause' | 'ended';
-type YouTubePlayer = { destroy: () => void };
+type YouTubePlayer = { destroy: () => void; mute?: () => void; playVideo?: () => void };
 type YouTubeApi = {
   Player: new (element: HTMLElement, options: {
     videoId: string;
@@ -89,7 +89,8 @@ function loadYouTubeIframeApi(): Promise<YouTubeApi> {
 export const YouTubeTrackedPlayer: React.FC<{
   video: TrackedYouTubeVideo;
   className?: string;
-}> = ({ video, className = 'h-full w-full' }) => {
+  muted?: boolean;
+}> = ({ video, className = 'h-full w-full', muted = false }) => {
   const [accessChecking, setAccessChecking] = React.useState(true);
   const [blocked, setBlocked] = React.useState(false);
   const [blockMessage, setBlockMessage] = React.useState('');
@@ -190,7 +191,7 @@ export const YouTubeTrackedPlayer: React.FC<{
     };
 
     const playerUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(trackedVideo.videoId) +
-      '?autoplay=1&controls=1&rel=0&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(window.location.origin);
+      '?autoplay=1&controls=1&rel=0&playsinline=1&enablejsapi=1&mute=' + (muted ? '1' : '0') + '&origin=' + encodeURIComponent(window.location.origin);
     const recordOpen = () => {
       if (cancelled || openedRef.current) return;
       openedRef.current = true;
@@ -218,9 +219,16 @@ export const YouTubeTrackedPlayer: React.FC<{
       playerMountRef.current.replaceChildren(playerTarget);
       playerRef.current = new api.Player(playerTarget, {
         videoId: trackedVideo.videoId,
-        playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: window.location.origin },
+        playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, mute: muted ? 1 : 0, origin: window.location.origin },
         events: {
-          onReady: recordOpen,
+          onReady: () => {
+            recordOpen();
+            // Scroll autoplay starts muted to satisfy browser autoplay policies.
+            if (muted) {
+              playerRef.current?.mute?.();
+              playerRef.current?.playVideo?.();
+            }
+          },
           onError: () => {
             if (cancelled) return;
             playerRef.current?.destroy();
