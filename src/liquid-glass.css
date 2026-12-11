@@ -224,11 +224,11 @@ body::before {
   background: linear-gradient(135deg, #b3f1eb, #62cbd0) !important;
   box-shadow: 0 8px 22px rgba(67,190,190,.18) !important;
 }
-.ys-player-shell .bg-gradient-to-r.from-blue-600 { background-image: linear-gradient(90deg,#73d9d8,#a7eae2) !important; }
+.ys-player-shell .from-blue-600 { --tw-gradient-from: #73d9d8 var(--tw-gradient-from-position) !important; --tw-gradient-to: #a7eae2 var(--tw-gradient-to-position) !important; }
 .ys-player-mini-shell { border-radius: 20px !important; }
 
 /* Floating AI presence */
-.ys-ai-companion { z-index: 86 !important; }
+.ys-ai-companion { z-index: 86 !important; bottom: 172px !important; right: 25px !important; }
 .ys-ai-orb-button {
   border: 1px solid rgba(153,236,231,.35) !important;
   background: radial-gradient(circle at 32% 20%, rgba(178,250,241,.46), rgba(23,105,117,.8) 45%, rgba(6,26,41,.96) 80%) !important;
@@ -237,8 +237,8 @@ body::before {
 .ys-ai-companion-hint { border: 1px solid rgba(151,222,223,.2) !important; background: rgba(5,20,31,.9) !important; backdrop-filter: blur(26px) !important; }
 
 /* Floating periodic-table shortcut */
-.ys-periodic-fab {
-  right: 25px !important; bottom: 112px !important;
+ .ys-periodic-fab {
+  right: 25px !important; bottom: 98px !important;
   border: 1px solid rgba(145,223,222,.3) !important; border-radius: 18px !important;
   color: #d9ffff !important; background: rgba(8,31,42,.8) !important;
   backdrop-filter: blur(25px) saturate(1.5) !important;
@@ -285,8 +285,10 @@ body::before {
   .ys-mobile-nav-item .ys-nav-note, .ys-mobile-nav-item .ys-nav-active-rail { display: none !important; }
   .ys-main-content { max-width: none !important; padding: 94px 14px 160px !important; }
   .ys-chat-hub { padding-top: 10px !important; }
-  .ys-periodic-fab { right: 14px !important; bottom: 92px !important; }
-  .ys-ai-companion { right: 15px !important; bottom: 92px !important; }
+  .ys-player-mini-wrap { bottom: 86px !important; right: 10px !important; }
+  .ys-player-full-wrap { bottom: 84px !important; }
+  .ys-periodic-fab { right: 14px !important; bottom: 145px !important; }
+  .ys-ai-companion { right: 15px !important; bottom: 205px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ys-app-shell *, .ys-navigation-system *, .ys-periodic-page * { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
