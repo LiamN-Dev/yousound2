@@ -41,6 +41,7 @@ export const ChatHub: React.FC = () => {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [allModerationMessages, setAllModerationMessages] = useState<ChatMessage[]>([]);
+  const [masterFeedQuery, setMasterFeedQuery] = useState('');
   const [pairingBlocks, setPairingBlocks] = useState<ChatPairingBlock[]>([]);
   const [moderationFlags, setModerationFlags] = useState<ChatSafetyFlag[]>([]);
   const [moderationError, setModerationError] = useState('');
@@ -128,12 +129,12 @@ export const ChatHub: React.FC = () => {
         const [reqs, thrs, allMsgs, blocks] = await Promise.allSettled([
           storage.getChatRequests(),
           storage.getChatThreads(),
-          storage.getAllChatMessages(),
+          adminSubTab === 'live-feed' ? storage.getAllChatMessages(200) : Promise.resolve(null),
           storage.getChatPairingBlocks(),
         ]);
         if (reqs.status === 'fulfilled') setRequests(reqs.value);
         if (thrs.status === 'fulfilled') setThreads(thrs.value);
-        if (allMsgs.status === 'fulfilled') setAllModerationMessages(allMsgs.value);
+        if (allMsgs.status === 'fulfilled' && Array.isArray(allMsgs.value)) setAllModerationMessages(allMsgs.value);
         if (blocks.status === 'fulfilled') setPairingBlocks(blocks.value);
       } else {
         // Load requests and threads independently so one restricted/failed endpoint
@@ -164,7 +165,7 @@ export const ChatHub: React.FC = () => {
       setSendError(e?.message || 'Chat data could not be loaded.');
       if (isAdmin && adminViewMode === 'oversight') setModerationError(e?.message || 'Some community oversight data could not be loaded.');
     }
-  }, [currentUser, isAdmin, adminViewMode, activeThreadId]);
+  }, [currentUser, isAdmin, adminViewMode, adminSubTab, activeThreadId]);
 
   // Load active thread messages
   const loadActiveMessages = useCallback(async () => {
@@ -179,18 +180,26 @@ export const ChatHub: React.FC = () => {
     }
   }, [activeThreadId]);
 
-  // Initial & periodic sync polling (every 3.5s for real-time feel)
+  // Keep conversation lists and moderation snapshots on a slower cadence.
+  // Skip background polling in hidden tabs to avoid burning Supabase egress.
   useEffect(() => {
-    loadChatData();
-    const interval = setInterval(() => {
-      loadChatData();
-      if (activeThreadId) {
-        loadActiveMessages();
-      }
-    }, 3500);
+    const refreshLists = () => {
+      if (document.visibilityState === 'visible') void loadChatData();
+    };
+    refreshLists();
+    const interval = window.setInterval(refreshLists, isAdmin && adminViewMode === 'oversight' ? 30000 : 20000);
+    return () => window.clearInterval(interval);
+  }, [loadChatData, isAdmin, adminViewMode]);
 
-    return () => clearInterval(interval);
-  }, [loadChatData, loadActiveMessages, activeThreadId]);
+  // The open conversation refreshes separately, without re-downloading every list/feed.
+  useEffect(() => {
+    if (!activeThreadId) return;
+    const refreshMessages = () => {
+      if (document.visibilityState === 'visible') void loadActiveMessages();
+    };
+    const interval = window.setInterval(refreshMessages, 8000);
+    return () => window.clearInterval(interval);
+  }, [activeThreadId, loadActiveMessages]);
 
   // Load messages when activeThreadId changes
   useEffect(() => {
@@ -864,13 +873,15 @@ export const ChatHub: React.FC = () => {
           {/* 2. LIVE MASTER FEED */}
           {adminSubTab === 'live-feed' && (
             <div className="liquid-glass-surface rounded-3xl p-6 sm:p-7 border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">
-                  Live Oversight Master Feed
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Real-time master stream of all user-to-user messages sent across YouSong.
-                </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">Master Feed</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Latest 200 messages across conversations. Refreshes while this view is open.</p>
+                </div>
+                <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-3 text-slate-400 dark:border-white/10 dark:bg-white/[.04] sm:w-80">
+                  <Search className="h-4 w-4 shrink-0" />
+                  <input value={masterFeedQuery} onChange={event => setMasterFeedQuery(event.target.value)} placeholder="Filter sender, message, or thread…" aria-label="Filter master feed" className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 dark:text-white" />
+                </label>
               </div>
 
               {allModerationMessages.length === 0 ? (
@@ -880,7 +891,7 @@ export const ChatHub: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2">
-                  {allModerationMessages.map((msg) => (
+                  {allModerationMessages.filter(msg => { const q = masterFeedQuery.trim().toLowerCase(); return !q || [msg.senderUsername, msg.content, msg.threadId, msg.receiverId].some(value => String(value || '').toLowerCase().includes(q)); }).map((msg) => (
                     <div
                       key={msg.id}
                       className="p-3.5 rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/5 flex items-start justify-between gap-4 hover:border-blue-500/30 transition-colors"
