@@ -65,6 +65,7 @@ import {
   Power,
   RefreshCw,
 } from 'lucide-react';
+import { ElementalShutdownSequence } from './ElementalShutdownSequence';
 
 const MAINTENANCE_SECTION_OPTIONS: {
   id: MaintenanceTab;
@@ -149,6 +150,7 @@ export const AdminPanel: React.FC = () => {
   // Emergency shutdown uses two separate verification screens before any request is sent.
   const [shutdownVerificationStep, setShutdownVerificationStep] = useState<0 | 1 | 2>(0);
   const [shutdownVerificationText, setShutdownVerificationText] = useState('');
+  const [shutdownElementProgress, setShutdownElementProgress] = useState(0);
   const [shutdownDataAcknowledged, setShutdownDataAcknowledged] = useState(false);
   const [shutdownSubmitting, setShutdownSubmitting] = useState(false);
   const [shutdownFeedback, setShutdownFeedback] = useState<string | null>(null);
@@ -421,6 +423,7 @@ export const AdminPanel: React.FC = () => {
   const beginEmergencyShutdown = () => {
     setShutdownFeedback(null);
     setShutdownVerificationText('');
+    setShutdownElementProgress(0);
     setShutdownDataAcknowledged(false);
     setShutdownVerificationStep(1);
   };
@@ -429,11 +432,12 @@ export const AdminPanel: React.FC = () => {
     if (shutdownSubmitting) return;
     setShutdownVerificationStep(0);
     setShutdownVerificationText('');
+    setShutdownElementProgress(0);
     setShutdownDataAcknowledged(false);
   };
 
   const handleEmergencyShutdown = async () => {
-    if (shutdownVerificationText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged || shutdownSubmitting) return;
+    if (shutdownVerificationText.trim() !== 'SHUT DOWN YOU SONG' || shutdownElementProgress !== 4 || !shutdownDataAcknowledged || shutdownSubmitting) return;
     setShutdownSubmitting(true);
     setShutdownFeedback(null);
     try {
@@ -444,6 +448,7 @@ export const AdminPanel: React.FC = () => {
         body: JSON.stringify({
           confirmationText: shutdownVerificationText.trim(),
           confirmDataRetained: shutdownDataAcknowledged,
+          elementSequence: ['H', 'He', 'Fr', 'Og'],
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -1781,6 +1786,7 @@ export const AdminPanel: React.FC = () => {
             ) : (
               <>
                 <div className="space-y-3 rounded-2xl border border-rose-500/25 bg-rose-950/20 p-4">
+                  <ElementalShutdownSequence progress={shutdownElementProgress} onProgressChange={setShutdownElementProgress} />
                   <label className="block text-xs font-semibold text-slate-200" htmlFor="shutdown-confirmation-text">
                     Type <span className="font-mono text-rose-300">SHUT DOWN YOU SONG</span> exactly to confirm.
                   </label>
@@ -1811,7 +1817,7 @@ export const AdminPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleEmergencyShutdown}
-                      disabled={shutdownSubmitting || shutdownVerificationText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged}
+                      disabled={shutdownSubmitting || shutdownElementProgress !== 4 || shutdownVerificationText.trim() !== 'SHUT DOWN YOU SONG' || !shutdownDataAcknowledged}
                       className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {shutdownSubmitting ? 'Activating shutdown…' : 'Confirm · Take Site Offline'}
