@@ -1,4 +1,4 @@
-import { eq, desc, and, or, asc, inArray, isNotNull, lte, ilike, sql } from 'drizzle-orm';
+import { eq, desc, and, or, asc, inArray, isNotNull, lte, gte, ilike, sql } from 'drizzle-orm';
 import { db, checkSqlAvailability, noteDbError, createPool, getDatabaseHealth } from './index.ts';
 import { localStore } from './localStore.ts';
 import {
@@ -1984,18 +1984,21 @@ export async function deleteChatMessageDb(messageId: string) {
   return true;
 }
 
-export async function getChatMessagesDb(threadId: string) {
-  if (!(await checkSqlAvailability())) return localStore.getChatMessages(threadId);
+export async function getChatMessagesDb(threadId: string, since?: Date) {
+  if (!(await checkSqlAvailability())) return localStore.getChatMessages(threadId, since);
   try {
+    const filters = since
+      ? and(eq(chatMessages.threadId, threadId), gte(chatMessages.createdAt, since))
+      : eq(chatMessages.threadId, threadId);
     return await db
       .select()
       .from(chatMessages)
-      .where(eq(chatMessages.threadId, threadId))
+      .where(filters)
       .orderBy(asc(chatMessages.createdAt));
   } catch (err) {
     noteDbError('getChatMessagesDb', err);
     console.error('[Chat] getChatMessagesDb failed:', err);
-    return localStore.getChatMessages(threadId);
+    return localStore.getChatMessages(threadId, since);
   }
 }
 
