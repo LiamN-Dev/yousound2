@@ -571,7 +571,7 @@ export const ChatHub: React.FC = () => {
             </p>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-            Your messaging privileges across YouSong have been locked out by an administrator. You cannot initiate chat requests or participate in messaging threads. If you believe this is in error, please consult your administrator.
+            Your messaging privileges across YouSound have been locked out by an administrator. You cannot initiate chat requests or participate in messaging threads. If you believe this is in error, please consult your administrator.
           </p>
           <div className="pt-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-xs text-slate-600 dark:text-slate-400">
@@ -596,7 +596,7 @@ export const ChatHub: React.FC = () => {
             <div>
               <div className="flex items-center gap-2.5">
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-display">
-                  YouSong Chat & Messaging
+                  YouSound Messaging
                 </h1>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
