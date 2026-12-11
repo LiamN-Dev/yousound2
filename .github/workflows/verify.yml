@@ -6,6 +6,7 @@ on:
       - fix/song-admin-thumbnails-christmas-radio-reliability
       - fix-radio-sync-pipeline-moderation
       - feature/community-arcade-admin-operator-nov-2026
+      - redesign/preserve-periodic-gate-additive-v2
   pull_request:
     branches: [main, fix/multi-radio-ai-safety-crossy-nov-2026]
 
