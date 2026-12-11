@@ -98,7 +98,7 @@ export const PlayerBar: React.FC = () => {
 
       {/* Minimized Floating Pill or Full Floating Studio Player Bar */}
       {isMinimized ? (
-        <div className="fixed bottom-4 right-4 z-40 animate-in fade-in slide-in-from-bottom-2">
+        <div className="ys-player-mini-wrap fixed bottom-4 right-4 z-40 animate-in fade-in slide-in-from-bottom-2">
           <div className="ys-player-mini-shell flex items-center gap-3 p-2.5 pr-4 bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700/80 rounded-2xl shadow-2xl backdrop-blur-xl">
             <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs">
               <MediaCover
@@ -138,7 +138,7 @@ export const PlayerBar: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="fixed bottom-3 left-3 right-3 sm:left-6 sm:right-6 z-40">
+        <div className="ys-player-full-wrap fixed bottom-3 left-3 right-3 sm:left-6 sm:right-6 z-40">
           <div className="ys-player-shell max-w-6xl mx-auto bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3 sm:py-3.5 sm:px-5 shadow-xl dark:shadow-2xl backdrop-blur-xl transition-colors">
             {/* Top Scrubber Bar */}
           <div className="relative w-full flex items-center gap-2 mb-2 group">
