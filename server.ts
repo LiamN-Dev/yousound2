@@ -8390,6 +8390,7 @@ app.get('/api/chat/threads', async (req: Request, res: Response) => {
     res.set({ 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
 
     const account = await getUserByUid(session.uid);
+    if (!account) return res.status(401).json({ error: 'Your account could not be verified. Sign in again.' });
     if (isActiveChatAccount(account)) {
       const aiThread: any = await createOrForceChatThreadDb(
         account.uid,
@@ -8414,8 +8415,9 @@ app.get('/api/chat/threads', async (req: Request, res: Response) => {
       await hideChatThreadForUserDb(account.uid, legacyThreadId).catch(() => undefined);
     }
 
-    if (!isAdminReq(req)) {
-      const threads = await getChatThreadsForUserDb(session.uid);
+    const liveAdmin = account.role === 'admin' && !account.isSuspended && !account.isLocked;
+    if (!liveAdmin) {
+      const threads = await getChatThreadsForUserDb(account.uid);
       return res.json({ threads: account?.chatBlocked ? threads.filter((thread: any) => thread.isAppealThread) : threads });
     }
 
@@ -8702,7 +8704,12 @@ app.delete('/api/chat/messages/:id', async (req: Request, res: Response) => {
 // Admin master feed across all conversations for live moderation
 app.get('/api/chat/messages-all', async (_req: Request, res: Response) => {
   try {
-    if (!isAdminReq(_req)) return res.status(403).json({ error: 'Administrators only.' });
+    const session = getAuthUser(_req);
+    if (!session) return res.status(401).json({ error: 'Please sign in again.' });
+    const account = await getUserByUid(session.uid);
+    if (!account || account.role !== 'admin' || account.isSuspended || account.isLocked) {
+      return res.status(403).json({ error: 'Active administrator access is required.' });
+    }
     const requestedLimit = Number.parseInt(String(_req.query.limit || '200'), 10);
     const limit = Number.isFinite(requestedLimit) ? Math.max(25, Math.min(300, requestedLimit)) : 200;
     res.set('Cache-Control', 'private, no-store');
