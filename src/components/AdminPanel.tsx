@@ -2159,7 +2159,6 @@ const YouTubeAccessSettings: React.FC<{ users: User[] }> = ({ users }) => {
   const [logLoading, setLogLoading] = useState(false);
   const [logError, setLogError] = useState('');
   const [codeRecipientUids, setCodeRecipientUids] = useState<string[]>([]);
-  const [shutdownTrustedUids, setShutdownTrustedUids] = useState<string[]>([]);
   const [securitySettingsLoading, setSecuritySettingsLoading] = useState(true);
   const [securitySettingsSaving, setSecuritySettingsSaving] = useState(false);
   const [securitySettingsFeedback, setSecuritySettingsFeedback] = useState('');
@@ -2176,7 +2175,6 @@ const YouTubeAccessSettings: React.FC<{ users: User[] }> = ({ users }) => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.error || 'Could not load YouSound AI settings.');
       setCodeRecipientUids(Array.isArray(data.youtubeCodeRecipientUids) ? data.youtubeCodeRecipientUids : []);
-      setShutdownTrustedUids(Array.isArray(data.shutdownTrustedUserIds) ? data.shutdownTrustedUserIds : []);
     } catch (error: any) {
       setSecuritySettingsFeedback(error?.message || 'Could not load YouSound AI settings.');
     } finally {
@@ -2194,14 +2192,12 @@ const YouTubeAccessSettings: React.FC<{ users: User[] }> = ({ users }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           youtubeCodeRecipientUids: codeRecipientUids,
-          shutdownTrustedUserIds: shutdownTrustedUids,
         }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.error || 'Could not save YouSound AI settings.');
       setCodeRecipientUids(Array.isArray(data.youtubeCodeRecipientUids) ? data.youtubeCodeRecipientUids : []);
-      setShutdownTrustedUids(Array.isArray(data.shutdownTrustedUserIds) ? data.shutdownTrustedUserIds : []);
-      setSecuritySettingsFeedback('YouSound AI notification recipients and Trusted Operators saved.');
+      setSecuritySettingsFeedback('YouSound AI notification recipients saved.');
     } catch (error: any) {
       setSecuritySettingsFeedback(error?.message || 'Could not save YouSound AI settings.');
     } finally {
@@ -2346,7 +2342,7 @@ const YouTubeAccessSettings: React.FC<{ users: User[] }> = ({ users }) => {
         <button type="button" onClick={() => void loadSecuritySettings()} disabled={securitySettingsLoading || securitySettingsSaving} className="rounded-xl border border-white/10 bg-white/[.05] px-3 py-2 text-xs text-slate-200 disabled:opacity-40"><RefreshCw size={13} className="mr-1 inline"/>Refresh</button>
       </div>
       {securitySettingsLoading ? <p className="mt-4 text-xs text-slate-400">Loading account permissions…</p> : (
-        <div className="mt-4 grid gap-5 md:grid-cols-2">
+        <div className="mt-4 grid gap-5 md:grid-cols-1">
           <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
             <h4 className="text-xs font-semibold text-cyan-100">Receive YouTube code updates</h4>
             <p className="mt-1 text-[10px] leading-4 text-slate-500">These accounts receive the current code privately when you change it.</p>
@@ -2360,19 +2356,7 @@ const YouTubeAccessSettings: React.FC<{ users: User[] }> = ({ users }) => {
             </div>
             <p className="mt-2 text-[10px] text-slate-500">{codeRecipientUids.length} selected</p>
           </div>
-          <div className="rounded-2xl border border-rose-300/20 bg-rose-950/10 p-4">
-            <h4 className="text-xs font-semibold text-rose-100">Trusted Shutdown Operators</h4>
-            <p className="mt-1 text-[10px] leading-4 text-slate-500">Only selected, active member accounts can ask YouSound AI for shutdown. Each shutdown still requires a separate timed challenge and two-step confirmation.</p>
-            <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
-              {eligibleUsers.length ? eligibleUsers.map(user => (
-                <label key={user.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-slate-200 hover:bg-white/[.04]">
-                  <input type="checkbox" checked={shutdownTrustedUids.includes(user.id)} onChange={() => toggleUid(shutdownTrustedUids, setShutdownTrustedUids, user.id)} className="accent-rose-400"/>
-                  <span>{user.username}</span>
-                </label>
-              )) : <p className="text-xs text-slate-500">No eligible member accounts.</p>}
-            </div>
-            <p className="mt-2 text-[10px] text-slate-500">{shutdownTrustedUids.length} selected</p>
-          </div>
+
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-3">
