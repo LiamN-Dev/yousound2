@@ -294,15 +294,8 @@ app.use('/api/games/crossy-road', crossyRoadRouter);
 const YOUTUBE_MODE_CODE_SETTING = 'youtube_mode_activation_hash_v1';
 const YOUTUBE_MODE_ACCESS_LOG_SETTING = 'youtube_mode_successful_access_log_v1';
 const YOUTUBE_MODE_CODE_RECIPIENTS_SETTING = 'youtube_mode_code_recipients_v1';
-const EMERGENCY_SHUTDOWN_TRUSTED_SETTING = 'emergency_shutdown_trusted_uids_v1';
-const EMERGENCY_SHUTDOWN_CHALLENGE_PREFIX = 'emergency_shutdown_challenge_v1:';
 const YOUSOUND_AI_ID = 'yousound-ai';
 const YOUSOUND_AI_NAME = 'YouSound AI';
-
-type EmergencyShutdownChallengeRecord = {
-  tokenHash: string;
-  expiresAt: string;
-};
 
 async function getUidListSetting(key: string): Promise<string[]> {
   const stored = await getPersistentSettingDb<unknown>(key);
@@ -415,13 +408,6 @@ async function notifyAdminsOfChatSafety(input: { sender: any; threadId: string; 
   }
 }
 
-async function isEmergencyShutdownTrusted(uid: string): Promise<boolean> {
-  const trusted = await getUidListSetting(EMERGENCY_SHUTDOWN_TRUSTED_SETTING);
-  if (!trusted.includes(uid)) return false;
-  const account = await getUserByUid(uid);
-  return Boolean(account && account.role === 'user' && isActiveChatAccount(account));
-}
-
 type YouTubeModeAccessRecord = {
   uid: string;
   username: string;
@@ -496,11 +482,8 @@ app.get('/api/admin/youtube-mode/status', async (req: Request, res: Response) =>
 app.get('/api/admin/yousound-ai/settings', async (req: Request, res: Response) => {
   if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
   try {
-    const [youtubeCodeRecipientUids, shutdownTrustedUserIds] = await Promise.all([
-      getUidListSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING),
-      getUidListSetting(EMERGENCY_SHUTDOWN_TRUSTED_SETTING),
-    ]);
-    return res.json({ success: true, youtubeCodeRecipientUids, shutdownTrustedUserIds });
+    const youtubeCodeRecipientUids = await getUidListSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING);
+    return res.json({ success: true, youtubeCodeRecipientUids });
   } catch (error: any) {
     console.error('[YouSound AI] Settings load failed:', error?.message || error);
     return res.status(500).json({ success: false, error: 'Could not load security bot settings.' });
@@ -511,35 +494,26 @@ app.put('/api/admin/yousound-ai/settings', async (req: Request, res: Response) =
   if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
   try {
     const requestedRecipients: unknown[] = Array.isArray(req.body?.youtubeCodeRecipientUids) ? req.body.youtubeCodeRecipientUids : [];
-    const requestedTrusted: unknown[] = Array.isArray(req.body?.shutdownTrustedUserIds) ? req.body.shutdownTrustedUserIds : [];
     const recipients = [...new Set(requestedRecipients.filter((value): value is string => typeof value === 'string').map(value => value.trim()).filter(Boolean))].slice(0, 500);
-    const trusted = [...new Set(requestedTrusted.filter((value): value is string => typeof value === 'string').map(value => value.trim()).filter(Boolean))].slice(0, 500);
-    if (requestedRecipients.length > 500 || requestedTrusted.length > 500) {
-      return res.status(400).json({ success: false, error: 'A maximum of 500 accounts can be selected in each list.' });
+    if (requestedRecipients.length > 500) {
+      return res.status(400).json({ success: false, error: 'A maximum of 500 accounts can be selected.' });
     }
 
     const allUsers = await getUsersDb();
     const usersByUid = new Map((Array.isArray(allUsers) ? allUsers : []).map((user: any) => [String(user.uid), user]));
     const invalidRecipients = recipients.filter(uid => !isActiveChatAccount(usersByUid.get(uid)));
-    const invalidTrusted = trusted.filter(uid => {
-      const user: any = usersByUid.get(uid);
-      return !user || user.role !== 'user' || !isActiveChatAccount(user);
-    });
-    if (invalidRecipients.length || invalidTrusted.length) {
+    if (invalidRecipients.length) {
       return res.status(409).json({
         success: false,
-        error: 'One or more selected accounts are no longer active, approved, unlocked, and allowed to use chat. Refresh the page and review the lists.',
+        error: 'One or more selected accounts are no longer active, approved, unlocked, and allowed to chat. Refresh the page and review the list.',
       });
     }
 
-    await Promise.all([
-      setPersistentSettingDb(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING, recipients),
-      setPersistentSettingDb(EMERGENCY_SHUTDOWN_TRUSTED_SETTING, trusted),
-    ]);
-    return res.json({ success: true, youtubeCodeRecipientUids: recipients, shutdownTrustedUserIds: trusted });
+    await setPersistentSettingDb(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING, recipients);
+    return res.json({ success: true, youtubeCodeRecipientUids: recipients });
   } catch (error: any) {
     console.error('[YouSound AI] Settings save failed:', error?.message || error);
-    return res.status(500).json({ success: false, error: 'Could not save security bot settings.' });
+    return res.status(500).json({ success: false, error: 'Could not save YouSound AI settings.' });
   }
 });
 
@@ -3917,32 +3891,16 @@ app.post('/api/ai/assistant', async (req: Request, res: Response) => {
 
     const normalizedCommand = message.trim().toLowerCase();
     if (['/help', 'help'].includes(normalizedCommand)) {
-      const trusted = account.role === 'admin' || await isEmergencyShutdownTrusted(account.uid);
-      const helpReply = trusted
-        ? 'YouSound AI commands: /help shows this message. /shutdown requests the emergency site shutdown and opens a separate confirmation. You can also ask me normal questions in this chat.'
-        : 'YouSound AI can answer questions and help with YouSound. The available command is /help. Emergency shutdown is restricted to administrator-selected Trusted Operators.';
-      return saveChatTurn(helpReply, { commandProcessed: true });
+      return saveChatTurn(
+        'YouSound AI can answer questions and help with YouSound. The available command is /help. Emergency shutdown commands have been retired; active administrators use the visible control on the Periodic Table.',
+        { commandProcessed: true }
+      );
     }
-
     if (['/shutdown', 'shutdown', '/emergency-shutdown', 'emergency shutdown'].includes(normalizedCommand)) {
-      const trusted = account.role === 'admin' || await isEmergencyShutdownTrusted(account.uid);
-      if (!trusted) {
-        return saveChatTurn(
-          'I cannot start an emergency shutdown from this account. Only administrators and accounts explicitly selected as Trusted Shutdown Operators can request it.',
-          { commandProcessed: true }
-        );
-      }
-      const challengeToken = randomBytes(32).toString('hex');
-      const challenge: EmergencyShutdownChallengeRecord = {
-        tokenHash: createHash('sha256').update(challengeToken).digest('hex'),
-        expiresAt: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
-      };
-      await setPersistentSettingDb(EMERGENCY_SHUTDOWN_CHALLENGE_PREFIX + account.uid, challenge);
-      const shutdownReply = 'Trusted Operator verified. This will take the entire YouSound site offline for everyone. Your music, accounts, and database data remain stored, but recovery requires an administrator to change EMERGENCY_RECOVERY.txt in GitHub and deploy a new commit. Confirm separately within 2 minutes to continue.';
-      return saveChatTurn(shutdownReply, {
-        commandProcessed: true,
-        action: { type: 'emergency-shutdown-confirmation', challengeToken },
-      });
+      return saveChatTurn(
+        'Chat-based shutdown has been retired. An active administrator can use the visible emergency control on the Periodic Table.',
+        { commandProcessed: true }
+      );
     }
     const now = Date.now();
     const previous = (aiAssistantRateLimit.get(account.uid) || []).filter((time) => now - time < 60000);
