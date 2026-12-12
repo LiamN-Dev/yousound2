@@ -295,6 +295,40 @@ export async function getSongsPersistentDb() {
   }
 }
 
+/** Read only the current radio program's songs instead of transferring the entire library on every listener poll. */
+const radioSongReadCache = new Map<string, { expiresAt: number; rows: any[] }>();
+const radioSongReadInFlight = new Map<string, Promise<any[]>>();
+export async function getSongsByIdsPersistentDb(songIds: string[]) {
+  const ids = [...new Set((Array.isArray(songIds) ? songIds : []).map((id) => String(id)).filter(Boolean))].slice(0, 100);
+  if (!ids.length) return [];
+  if (!(await checkSqlAvailability())) {
+    throw new Error('The persistent radio catalogue is unavailable because PostgreSQL is disconnected.');
+  }
+  const cacheKey = [...ids].sort().join('|');
+  const cached = radioSongReadCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.rows;
+  const existing = radioSongReadInFlight.get(cacheKey);
+  if (existing) return existing;
+  const pending = (async () => {
+    try {
+      const rows = await db.select().from(songs).where(inArray(songs.id, ids));
+      radioSongReadCache.set(cacheKey, { rows, expiresAt: Date.now() + 5000 });
+      if (radioSongReadCache.size > 24) {
+        const oldestKey = radioSongReadCache.keys().next().value;
+        if (oldestKey) radioSongReadCache.delete(oldestKey);
+      }
+      return rows;
+    } catch (error) {
+      noteDbError('getSongsByIdsPersistentDb', error);
+      throw new Error('Could not load the active radio program from the persistent database.');
+    } finally {
+      radioSongReadInFlight.delete(cacheKey);
+    }
+  })();
+  radioSongReadInFlight.set(cacheKey, pending);
+  return pending;
+}
+
 /** Persist the exact media duration used by the radio scheduler; never accept a local-only update. */
 export async function updateSongDurationExactDb(id: string, seconds: number) {
   const durationExact = Math.round(seconds * 1000) / 1000;
