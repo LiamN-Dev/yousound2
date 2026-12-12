@@ -259,7 +259,7 @@ export const RadioView: React.FC<{ active: boolean }> = ({ active }) => {
     if (!active && !joined) return;
     void refreshStation();
     // Polling supplies fresh authoritative state; actual starts are aligned to a shared server-clock barrier.
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshStation(); }, 3000);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshStation(); }, joined ? 5000 : 12000);
     return () => window.clearInterval(timer);
   }, [active, refreshStation, joined]);
 
