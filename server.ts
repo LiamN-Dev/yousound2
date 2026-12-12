@@ -1085,10 +1085,22 @@ const YOUTUBE_MODE_WATCH_ACTIVITY_SETTING = 'youtube_mode_watch_activity_v1';
 const YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING = 'youtube_mode_search_activity_v1';
 const YOUTUBE_MODE_BLOCKED_VIDEOS_SETTING = 'youtube_mode_blocked_videos_v1';
 type YouTubeWatchSafetyDecision = 'pending' | 'safe' | 'review' | 'high-risk' | 'unavailable';
+let blockedYouTubeIdsCache: { expiresAt: number; ids: string[] } | null = null;
+let blockedYouTubeIdsInFlight: Promise<string[]> | null = null;
 async function getBlockedYouTubeVideoIds(): Promise<string[]> {
-  const stored = await getPersistentSettingDb<unknown>(YOUTUBE_MODE_BLOCKED_VIDEOS_SETTING);
-  if (!Array.isArray(stored)) return [];
-  return [...new Set(stored.filter((value): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value)))].slice(-10000);
+  if (blockedYouTubeIdsCache && blockedYouTubeIdsCache.expiresAt > Date.now()) {
+    return blockedYouTubeIdsCache.ids;
+  }
+  if (blockedYouTubeIdsInFlight) return blockedYouTubeIdsInFlight;
+  blockedYouTubeIdsInFlight = (async () => {
+    const stored = await getPersistentSettingDb<unknown>(YOUTUBE_MODE_BLOCKED_VIDEOS_SETTING);
+    const ids = Array.isArray(stored)
+      ? [...new Set(stored.filter((value): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value)))].slice(-10000)
+      : [];
+    blockedYouTubeIdsCache = { ids, expiresAt: Date.now() + 3000 };
+    return ids;
+  })().finally(() => { blockedYouTubeIdsInFlight = null; });
+  return blockedYouTubeIdsInFlight;
 }
 
 async function isYouTubeVideoBlocked(videoId: string): Promise<boolean> {
