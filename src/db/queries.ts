@@ -19,17 +19,52 @@ import {
   chatPairingBlocks,
 } from './schema.ts';
 
+// Short-lived, process-wide read-through caches coalesce concurrent browser polling.
+// Writes still go through the existing mutation paths; these caches expire quickly.
+function createTtlReadCache<T>(ttlMs: number) {
+  let value: T | null = null;
+  let expiresAt = 0;
+  let inFlight: Promise<T> | null = null;
+  return async (loader: () => Promise<T>): Promise<T> => {
+    if (value !== null && expiresAt > Date.now()) return value;
+    if (inFlight) return inFlight;
+    inFlight = loader().then((next) => {
+      value = next;
+      expiresAt = Date.now() + ttlMs;
+      return next;
+    }).finally(() => { inFlight = null; });
+    return inFlight;
+  };
+}
+
+const usersListReadCache = createTtlReadCache<any[]>(12000);
+const songsListReadCache = createTtlReadCache<any[]>(10000);
+const allChatThreadsReadCache = createTtlReadCache<any[]>(5000);
+const perUserChatThreadsReadCaches = new Map<string, ReturnType<typeof createTtlReadCache<any[]>>>();
+function getPerUserChatThreadsReadCache(userId: string) {
+  let cache = perUserChatThreadsReadCaches.get(userId);
+  if (!cache) {
+    cache = createTtlReadCache<any[]>(5000);
+    perUserChatThreadsReadCaches.set(userId, cache);
+    if (perUserChatThreadsReadCaches.size > 300) {
+      const oldestKey = perUserChatThreadsReadCaches.keys().next().value;
+      if (oldestKey) perUserChatThreadsReadCaches.delete(oldestKey);
+    }
+  }
+  return cache;
+}
+
 // ----------------- USERS -----------------
 export async function getUsersDb() {
-  if (!(await checkSqlAvailability())) {
-    return localStore.getUsers();
-  }
-  try {
-    return await db.select().from(users).orderBy(desc(users.createdAt));
-  } catch (error) {
-    noteDbError('getUsersDb', error);
-    return localStore.getUsers();
-  }
+  return usersListReadCache(async () => {
+    if (!(await checkSqlAvailability())) return localStore.getUsers();
+    try {
+      return await db.select().from(users).orderBy(desc(users.createdAt));
+    } catch (error) {
+      noteDbError('getUsersDb', error);
+      return localStore.getUsers();
+    }
+  });
 }
 
 export async function getUserByUid(uid: string) {
@@ -253,16 +288,15 @@ export async function deleteUserDb(uid: string) {
 
 // ----------------- SONGS -----------------
 export async function getSongsDb() {
-  if (!(await checkSqlAvailability())) {
-    return localStore.getSongs();
-  }
-  try {
-    const list = await db.select().from(songs).orderBy(desc(songs.addedAt));
-    return list;
-  } catch (error) {
-    noteDbError('getSongsDb', error);
-    return localStore.getSongs();
-  }
+  return songsListReadCache(async () => {
+    if (!(await checkSqlAvailability())) return localStore.getSongs();
+    try {
+      return await db.select().from(songs).orderBy(desc(songs.addedAt));
+    } catch (error) {
+      noteDbError('getSongsDb', error);
+      return localStore.getSongs();
+    }
+  });
 }
 
 /** One shared clock for all Render instances: PostgreSQL time, not each process's wall clock. */
@@ -1857,28 +1891,32 @@ export async function deleteChatRequestDb(id: string) {
 }
 
 export async function getChatThreadsDb() {
-  if (!(await checkSqlAvailability())) return localStore.getChatThreads();
-  try {
-    return await db.select().from(chatThreads).orderBy(desc(chatThreads.lastMessageAt));
-  } catch (e) {
-    noteDbError('getChatThreadsDb', e);
-    return localStore.getChatThreads();
-  }
+  return allChatThreadsReadCache(async () => {
+    if (!(await checkSqlAvailability())) return localStore.getChatThreads();
+    try {
+      return await db.select().from(chatThreads).orderBy(desc(chatThreads.lastMessageAt));
+    } catch (e) {
+      noteDbError('getChatThreadsDb', e);
+      return localStore.getChatThreads();
+    }
+  });
 }
 
 export async function getChatThreadsForUserDb(userId: string) {
-  if (!(await checkSqlAvailability())) return localStore.getChatThreadsForUser(userId);
-  try {
-    const all = await db
-      .select()
-      .from(chatThreads)
-      .where(or(eq(chatThreads.user1Id, userId), eq(chatThreads.user2Id, userId)))
-      .orderBy(desc(chatThreads.lastMessageAt));
-    return all.filter((t) => !(t.hiddenByUserIds || []).includes(userId));
-  } catch (e) {
-    noteDbError('getChatThreadsForUserDb', e);
-    return localStore.getChatThreadsForUser(userId);
-  }
+  return getPerUserChatThreadsReadCache(userId)(async () => {
+    if (!(await checkSqlAvailability())) return localStore.getChatThreadsForUser(userId);
+    try {
+      const all = await db
+        .select()
+        .from(chatThreads)
+        .where(or(eq(chatThreads.user1Id, userId), eq(chatThreads.user2Id, userId)))
+        .orderBy(desc(chatThreads.lastMessageAt));
+      return all.filter((t) => !(t.hiddenByUserIds || []).includes(userId));
+    } catch (e) {
+      noteDbError('getChatThreadsForUserDb', e);
+      return localStore.getChatThreadsForUser(userId);
+    }
+  });
 }
 
 export async function hideChatThreadForUserDb(threadId: string, userId: string) {
