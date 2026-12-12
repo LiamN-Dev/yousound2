@@ -523,8 +523,10 @@ const AppRouteContent: React.FC = () => {
     setRoute('learn');
   };
 
+  const canUseEmergencyShutdown = !!currentUser && currentUser.role === 'admin' && currentUser.isApproved !== false && !currentUser.isSuspended && !currentUser.isLocked;
+
   return periodicTableRestricted || route === 'learn'
-    ? <PeriodicTableGate onEnterYouSound={periodicTableRestricted ? () => {} : enterYouSound} canEnterYouSound={!periodicTableRestricted} />
+    ? <PeriodicTableGate onEnterYouSound={periodicTableRestricted ? () => {} : enterYouSound} canEnterYouSound={!periodicTableRestricted} canShutdown={canUseEmergencyShutdown} />
     : <>
         <MainAppContent />
         <button
