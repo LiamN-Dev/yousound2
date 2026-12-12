@@ -49,8 +49,11 @@ const uses = (e:Element) => {
 };
 const categories = Object.keys(familyStyle) as Family[];
 
-export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void; canEnterYouSound?: boolean }> = ({ onEnterYouSound, canEnterYouSound = true }) => {
+export const PeriodicTableGate: React.FC<{ canShutdown?: boolean }> = ({ canShutdown = false }) => {
   const [selected,setSelected] = useState<Element|null>(null);
+  const [shutdownProgress,setShutdownProgress] = useState(0);
+  const [shutdownBusy,setShutdownBusy] = useState(false);
+  const [shutdownStatus,setShutdownStatus] = useState<string|null>(null);
   const [elementQuery,setElementQuery] = useState('');
   const [familyFilter,setFamilyFilter] = useState<Family|'all'>('all');
   const visibleElements = elements.filter(element => {
@@ -59,12 +62,51 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void; canEnter
     return matchesQuery && (familyFilter === 'all' || element.family === familyFilter);
   });
   const close = () => setSelected(null);
-  const open = (e:Element) => setSelected(e);
+  const activateShutdown = async () => {
+    if (!canShutdown || shutdownBusy) return;
+    setShutdownBusy(true);
+    setShutdownStatus(null);
+    try {
+      const response = await fetch('/api/admin/emergency-shutdown', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          elementSequence: ['H', 'He', 'Fr', 'Og'],
+          activationSource: 'periodic-table',
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || 'Emergency shutdown was not activated.');
+      setShutdownStatus('Emergency shutdown activated. The site is now offline.');
+    } catch (error: any) {
+      setShutdownProgress(0);
+      setShutdownStatus(error?.message || 'Emergency shutdown failed.');
+    } finally {
+      setShutdownBusy(false);
+    }
+  };
+  const open = (e:Element) => {
+    setSelected(e);
+    if (!canShutdown || shutdownBusy || shutdownStatus?.includes('activated')) return;
+    const sequence = [1, 2, 87, 118];
+    const expected = sequence[shutdownProgress];
+    if (e.n === expected) {
+      const next = shutdownProgress + 1;
+      setShutdownProgress(next);
+      setShutdownStatus(next === 4 ? 'Sequence complete. Activating emergency shutdown…' : null);
+      if (next === 4) void activateShutdown();
+    } else {
+      setShutdownProgress(e.n === 1 ? 1 : 0);
+      setShutdownStatus(e.n === 1 ? 'Hydrogen selected. Continue with Helium.' : 'Sequence reset. Start with Hydrogen.');
+    }
+  };
 
   return <div className="ys-periodic-page min-h-screen overflow-x-hidden bg-[#07111f] text-slate-100">
     <div className="pointer-events-none fixed inset-0 opacity-70" style={{background:'radial-gradient(circle at 18% 8%,rgba(14,165,233,.13),transparent 32rem),radial-gradient(circle at 85% 90%,rgba(139,92,246,.12),transparent 34rem)'}} />
     <div className="relative mx-auto flex min-h-screen max-w-[1720px] flex-col px-4 py-6 sm:px-7 lg:px-10">
-      <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
+
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-200"><Atom size={23}/></div>
           <div><div className="text-[10px] font-bold uppercase tracking-[.28em] text-cyan-300/75">YOUSOUND SCIENCE</div><h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">Periodic Table of Elements</h1></div>
@@ -72,6 +114,18 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void; canEnter
         <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-slate-400"><span className="h-2 w-2 rounded-full bg-emerald-400"/>{elements.length} elements · Reference guide</div>
       </header>
 
+      {canShutdown && (
+        <section className="mb-5 rounded-2xl border border-rose-300/25 bg-rose-950/25 p-4 text-rose-50 shadow-lg shadow-black/20" aria-live="polite">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold">Emergency shutdown · Administrator control</p>
+              <p className="mt-1 text-sm leading-5 text-rose-100/80">Select Hydrogen → Helium → Francium → Oganesson directly on the table. This control is available only to active administrators.</p>
+            </div>
+            <div className="rounded-xl border border-rose-200/20 bg-black/20 px-3 py-2 text-sm font-semibold tabular-nums">{shutdownBusy ? 'Activating…' : shutdownProgress + '/4'}</div>
+          </div>
+          {shutdownStatus && <p role="status" className="mt-3 text-sm text-rose-100">{shutdownStatus}</p>}
+        </section>
+      )}
       <section className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div><div className="mb-1 text-[10px] font-semibold uppercase tracking-[.24em] text-slate-500">The elements</div><h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Explore the building blocks of matter.</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Select any element to view its atomic number, relative atomic mass, family, and physical state.</p></div>
         <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.035] px-3 py-2 text-xs text-slate-400"><FlaskConical size={15} className="text-cyan-300"/>Chemistry reference</div>
@@ -135,13 +189,6 @@ export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void; canEnter
             </div>
           </div>
           <div className="relative mt-6 rounded-2xl border border-white/10 bg-white/[.035] p-4"><div className="flex items-center gap-2 text-xs font-semibold text-cyan-100"><FlaskConical size={14} className="text-cyan-300"/>Common uses and context</div><p className="mt-2 text-xs leading-5 text-slate-400">{uses(selected)}</p><div className="mt-3 flex items-center gap-2 text-[10px] text-slate-500"><span>Period {selected.period}</span><span>·</span><span>Group {selected.group}</span></div></div>
-          {selected.n === 80 && canEnterYouSound && (
-            <div className="relative mt-4 rounded-2xl border border-cyan-300/25 bg-cyan-400/[.07] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-cyan-100"><Atom size={14} className="text-cyan-300"/>Mercury Gate Key</div>
-              <p className="mt-2 text-xs leading-5 text-slate-300">Mercury is the designated entry point to YouSound. Continue only with an account authorized to access the application.</p>
-              <button type="button" onClick={onEnterYouSound} className="mt-3 rounded-xl border border-cyan-200/30 bg-cyan-300/15 px-4 py-2.5 text-xs font-bold text-cyan-50 transition hover:bg-cyan-300/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">Enter YouSound</button>
-            </div>
-          )}
         </motion.section>
       </motion.div>}
     </AnimatePresence>
