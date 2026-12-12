@@ -15,6 +15,7 @@ import {
   deleteUserDb,
   getSongsDb,
   getSongsPersistentDb,
+  getSongsByIdsPersistentDb,
   getPersistentDbNowMs,
   updateSongDurationExactDb,
   insertSongDb,
@@ -748,10 +749,54 @@ async function requireYouTubeMember(req: Request, res: Response): Promise<{ uid:
  * The snapshot is read from the persistent database, so clients connected to
  * different app instances still receive the same block/unblock changes.
  */
+// One database poll per Render process, shared by every connected YouTube Mode tab.
+// The previous implementation created a separate 1.5-second database poll for each browser.
+const youtubeModerationStreams = new Set<Response>();
+let youtubeModerationSnapshot: Set<string> | null = null;
+let youtubeModerationSnapshotExpiresAt = 0;
+let youtubeModerationRefresh: Promise<Set<string>> | null = null;
+let youtubeModerationPollTimer: ReturnType<typeof setInterval> | null = null;
+
+async function refreshSharedYouTubeModerationSnapshot(force = false): Promise<Set<string>> {
+  if (!force && youtubeModerationSnapshot && youtubeModerationSnapshotExpiresAt > Date.now()) {
+    return youtubeModerationSnapshot;
+  }
+  if (youtubeModerationRefresh) return youtubeModerationRefresh;
+  const pending = (async () => {
+    const latest = new Set(await getBlockedYouTubeVideoIds());
+    const previous = youtubeModerationSnapshot;
+    youtubeModerationSnapshot = latest;
+    youtubeModerationSnapshotExpiresAt = Date.now() + 10000;
+    if (previous) {
+      const blockedVideoIds = [...latest].filter(id => !previous.has(id));
+      const unblockedVideoIds = [...previous].filter(id => !latest.has(id));
+      if (blockedVideoIds.length || unblockedVideoIds.length) {
+        const payload = 'event: moderation\\ndata: ' + JSON.stringify({ blockedVideoIds, unblockedVideoIds }) + '\\n\\n';
+        for (const client of youtubeModerationStreams) {
+          if (!client.writableEnded && !client.destroyed) client.write(payload);
+        }
+      }
+    }
+    return latest;
+  })().finally(() => { youtubeModerationRefresh = null; });
+  youtubeModerationRefresh = pending;
+  return pending;
+}
+
+function startSharedYouTubeModerationPolling() {
+  if (youtubeModerationPollTimer) return;
+  youtubeModerationPollTimer = setInterval(() => {
+    void refreshSharedYouTubeModerationSnapshot(true).catch((error: any) => {
+      console.warn('[YouTube Safety] Shared moderation refresh failed:', error?.message || error);
+    });
+  }, 10000);
+}
+
 app.get('/api/youtube-mode/events', async (req: Request, res: Response) => {
   try {
     const member = await requireYouTubeMember(req, res);
     if (!member) return;
+    const initial = await refreshSharedYouTubeModerationSnapshot();
     res.status(200).set({
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -759,32 +804,20 @@ app.get('/api/youtube-mode/events', async (req: Request, res: Response) => {
       'X-Accel-Buffering': 'no',
     });
     res.flushHeaders?.();
+    res.write('event: snapshot\\ndata: ' + JSON.stringify({ blockedVideoIds: [...initial] }) + '\\n\\n');
 
-    let previous = new Set(await getBlockedYouTubeVideoIds());
-    res.write('event: snapshot\ndata: ' + JSON.stringify({ blockedVideoIds: [...previous] }) + '\n\n');
-
-    let closed = false;
+    youtubeModerationStreams.add(res);
+    startSharedYouTubeModerationPolling();
     const heartbeat = setInterval(() => {
-      if (!closed) res.write(': keep-alive\n\n');
+      if (!res.writableEnded && !res.destroyed) res.write(': keep-alive\\n\\n');
     }, 20000);
-    const poll = setInterval(async () => {
-      if (closed) return;
-      try {
-        const latest = new Set(await getBlockedYouTubeVideoIds());
-        const blockedVideoIds = [...latest].filter(id => !previous.has(id));
-        const unblockedVideoIds = [...previous].filter(id => !latest.has(id));
-        if (blockedVideoIds.length || unblockedVideoIds.length) {
-          res.write('event: moderation\ndata: ' + JSON.stringify({ blockedVideoIds, unblockedVideoIds }) + '\n\n');
-          previous = latest;
-        }
-      } catch (error: any) {
-        console.warn('[YouTube Safety] Live moderation sync check failed:', error?.message || error);
-      }
-    }, 1500);
     req.on('close', () => {
-      closed = true;
       clearInterval(heartbeat);
-      clearInterval(poll);
+      youtubeModerationStreams.delete(res);
+      if (youtubeModerationStreams.size === 0 && youtubeModerationPollTimer) {
+        clearInterval(youtubeModerationPollTimer);
+        youtubeModerationPollTimer = null;
+      }
     });
   } catch (error: any) {
     console.error('[YouTube Safety] Could not start live moderation stream:', error?.message || error);
@@ -5494,9 +5527,31 @@ app.post('/api/admin/radio/stations', async (req: Request, res: Response) => {
   }
 });
 
+// Radio listeners share one cached clock calibration instead of each request
+// issuing multiple clock SELECTs against Supabase.
+let radioDbClockOffsetMs = 0;
+let radioDbClockSampledAtMs = 0;
+let radioDbClockRefresh: Promise<void> | null = null;
+async function getRadioClockNowMs(): Promise<number> {
+  const now = Date.now();
+  if (!radioDbClockSampledAtMs || now - radioDbClockSampledAtMs >= 1000) {
+    if (!radioDbClockRefresh) {
+      radioDbClockRefresh = (async () => {
+        const before = Date.now();
+        const databaseNow = await getPersistentDbNowMs();
+        const after = Date.now();
+        radioDbClockOffsetMs = databaseNow - (before + after) / 2;
+        radioDbClockSampledAtMs = after;
+      })().finally(() => { radioDbClockRefresh = null; });
+    }
+    await radioDbClockRefresh;
+  }
+  return Date.now() + radioDbClockOffsetMs;
+}
+
 async function resolveRadioState(stationId = 'main') {
   let config = await getRadioConfig(stationId);
-  let now = await getPersistentDbNowMs();
+  let now = await getRadioClockNowMs();
   const playbackRate = Math.min(2, Math.max(0.5, Number(config.playbackRate) || 1));
   const nextStartsAt = config.nextProgram?.startsAt ? new Date(config.nextProgram.startsAt).getTime() : NaN;
 
@@ -5520,9 +5575,9 @@ async function resolveRadioState(stationId = 'main') {
     await clearStationRadioChatMessages(stationId);
   }
 
-  const songs = await getSongsPersistentDb();
-  // Anchor the elapsed clock after the playlist read, immediately before deriving the state.
-  now = await getPersistentDbNowMs();
+  const programSongIds = Array.isArray(config.currentProgram?.songIds) ? config.currentProgram.songIds : [];
+  const songs = await getSongsByIdsPersistentDb(programSongIds);
+  // Reuse the process-wide database clock calibration; no extra SELECT per listener.
   const songMap = new Map(songs.map((song: any) => [String(song.id), song]));
   const playlist = (config.currentProgram?.songIds || [])
     .map((id) => songMap.get(String(id)))
@@ -5619,10 +5674,8 @@ app.get('/api/radio/state', async (req: Request, res: Response) => {
     }
     // Bracket a PostgreSQL clock read with app-server timestamps so the
     // browser clock can be translated to the authoritative database clock.
-    const dbClockRequestStartedAtMs = Date.now();
-    const serverDbTimeMs = await getPersistentDbNowMs();
-    const dbClockRequestFinishedAtMs = Date.now();
-    const databaseOffsetMs = serverDbTimeMs - (dbClockRequestStartedAtMs + dbClockRequestFinishedAtMs) / 2;
+    // resolveRadioState has already ensured a recent shared PostgreSQL clock sample.
+    const databaseOffsetMs = radioDbClockOffsetMs;
     const serverSentAtMs = Date.now();
     return res.json({
       success: true,
