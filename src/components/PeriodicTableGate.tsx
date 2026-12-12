@@ -49,7 +49,7 @@ const uses = (e:Element) => {
 };
 const categories = Object.keys(familyStyle) as Family[];
 
-export const PeriodicTableGate: React.FC<{ onEnterYouSound: () => void; canEnterYouSound?: boolean; canShutdown?: boolean }> = ({ onEnterYouSound, canEnterYouSound = true, canShutdown = false }) => {
+export const PeriodicTableGate: React.FC<{ canShutdown?: boolean }> = ({ canShutdown = false }) => {
   const [selected,setSelected] = useState<Element|null>(null);
   const [shutdownProgress,setShutdownProgress] = useState(0);
   const [shutdownBusy,setShutdownBusy] = useState(false);
