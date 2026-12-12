@@ -5557,6 +5557,7 @@ async function resolveRadioState(stationId = 'main') {
     const promoted = await compareAndSetPersistentSettingDb(getRadioConfigKey(stationId), config, promotedConfig);
     if (!promoted) return resolveRadioState(stationId);
     config = promotedConfig;
+    radioConfigReadCache.set(getRadioConfigKey(stationId), { config, expiresAt: Date.now() + 2500 });
     await clearStationRadioChatMessages(stationId);
   }
 
@@ -5615,6 +5616,7 @@ async function resolveRadioState(stationId = 'main') {
       const saved = await compareAndSetPersistentSettingDb(getRadioConfigKey(stationId), config, nextConfig);
       if (!saved) return resolveRadioState(stationId);
       config = nextConfig;
+      radioConfigReadCache.set(getRadioConfigKey(stationId), { config, expiresAt: Date.now() + 2500 });
     }
   }
 
