@@ -513,18 +513,15 @@ const AppRouteContent: React.FC = () => {
     return () => window.removeEventListener('popstate', syncRoute);
   }, [periodicTableRestricted]);
 
-  const enterYouSound = () => {
-    if (window.location.pathname !== '/music') window.history.pushState({}, '', '/music');
-    setRoute('music');
-  };
-
   const returnToPeriodicTable = () => {
     if (window.location.pathname !== '/') window.history.pushState({}, '', '/');
     setRoute('learn');
   };
 
+  const canUseEmergencyShutdown = !!currentUser && currentUser.role === 'admin' && currentUser.isApproved !== false && !currentUser.isSuspended && !currentUser.isLocked;
+
   return periodicTableRestricted || route === 'learn'
-    ? <PeriodicTableGate onEnterYouSound={periodicTableRestricted ? () => {} : enterYouSound} canEnterYouSound={!periodicTableRestricted} />
+    ? <PeriodicTableGate canShutdown={canUseEmergencyShutdown} />
     : <>
         <MainAppContent />
         <button

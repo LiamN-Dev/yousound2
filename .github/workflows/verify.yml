@@ -7,6 +7,7 @@ on:
       - fix-radio-sync-pipeline-moderation
       - feature/community-arcade-admin-operator-nov-2026
       - recovery/additive-liquid-glass-egress-dec-2026
+      - recovery/studio-interface-v3-egress-periodic-table
       # Validate the active liquid-glass redesign branch before review.
       - redesign/liquid-glass-messaging-shorts-egress
   pull_request:

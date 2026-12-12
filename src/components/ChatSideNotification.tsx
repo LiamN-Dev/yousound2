@@ -38,7 +38,8 @@ export const ChatSideNotification: React.FC<ChatSideNotificationProps> = ({
     }
 
     const pollIncoming = async () => {
-      if (document.visibilityState !== 'visible') return;
+      // ChatHub already refreshes the active thread; don't fetch the same thread list twice.
+      if (document.visibilityState !== 'visible' || isChatActive) return;
       try {
         const threads = await storage.getChatThreads(currentUser.id);
         if (!threads || threads.length === 0) {

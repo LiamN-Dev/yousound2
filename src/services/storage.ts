@@ -63,6 +63,7 @@ class StorageService {
     hideAllOtherElements: true,
   };
   private syncListeners: (() => void)[] = [];
+  private syncInFlight = false;
 
   constructor() {
     this.init();
@@ -195,6 +196,8 @@ class StorageService {
   }
 
   public async syncWithServer() {
+    if (this.syncInFlight) return;
+    this.syncInFlight = true;
     try {
       const [songsRes, plRes, reqRes, popRes, userRes, bannerRes, maintRes, autoTagsRes, spotlightRes] = await Promise.allSettled([
         fetch('/api/songs'),
@@ -317,6 +320,8 @@ class StorageService {
       this.notify();
     } catch (e) {
       console.warn('Sync with PostgreSQL server deferred:', e);
+    } finally {
+      this.syncInFlight = false;
     }
   }
 

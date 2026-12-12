@@ -138,7 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') void storage.syncWithServer();
-    }, 60000);
+    }, 120000);
     const statusInterval = setInterval(() => {
       if (document.visibilityState === 'visible') void storage.refreshSessionStatus();
     }, 20000);

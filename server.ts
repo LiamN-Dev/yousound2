@@ -15,6 +15,7 @@ import {
   deleteUserDb,
   getSongsDb,
   getSongsPersistentDb,
+  getSongsByIdsPersistentDb,
   getPersistentDbNowMs,
   updateSongDurationExactDb,
   insertSongDb,
@@ -177,7 +178,7 @@ type EmergencyShutdownRecord = {
   activatedAt: string;
   activatedBy: string;
   activatedByUid?: string;
-  activationSource?: 'admin-panel' | 'yousound-ai';
+  activationSource?: 'periodic-table';
 };
 const EMERGENCY_SHUTDOWN_SETTING = 'emergency_shutdown';
 const EMERGENCY_RECOVERY_FILE = path.resolve(process.cwd(), 'EMERGENCY_RECOVERY.txt');
@@ -293,15 +294,8 @@ app.use('/api/games/crossy-road', crossyRoadRouter);
 const YOUTUBE_MODE_CODE_SETTING = 'youtube_mode_activation_hash_v1';
 const YOUTUBE_MODE_ACCESS_LOG_SETTING = 'youtube_mode_successful_access_log_v1';
 const YOUTUBE_MODE_CODE_RECIPIENTS_SETTING = 'youtube_mode_code_recipients_v1';
-const EMERGENCY_SHUTDOWN_TRUSTED_SETTING = 'emergency_shutdown_trusted_uids_v1';
-const EMERGENCY_SHUTDOWN_CHALLENGE_PREFIX = 'emergency_shutdown_challenge_v1:';
 const YOUSOUND_AI_ID = 'yousound-ai';
 const YOUSOUND_AI_NAME = 'YouSound AI';
-
-type EmergencyShutdownChallengeRecord = {
-  tokenHash: string;
-  expiresAt: string;
-};
 
 async function getUidListSetting(key: string): Promise<string[]> {
   const stored = await getPersistentSettingDb<unknown>(key);
@@ -414,13 +408,6 @@ async function notifyAdminsOfChatSafety(input: { sender: any; threadId: string; 
   }
 }
 
-async function isEmergencyShutdownTrusted(uid: string): Promise<boolean> {
-  const trusted = await getUidListSetting(EMERGENCY_SHUTDOWN_TRUSTED_SETTING);
-  if (!trusted.includes(uid)) return false;
-  const account = await getUserByUid(uid);
-  return Boolean(account && account.role === 'user' && isActiveChatAccount(account));
-}
-
 type YouTubeModeAccessRecord = {
   uid: string;
   username: string;
@@ -495,11 +482,8 @@ app.get('/api/admin/youtube-mode/status', async (req: Request, res: Response) =>
 app.get('/api/admin/yousound-ai/settings', async (req: Request, res: Response) => {
   if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
   try {
-    const [youtubeCodeRecipientUids, shutdownTrustedUserIds] = await Promise.all([
-      getUidListSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING),
-      getUidListSetting(EMERGENCY_SHUTDOWN_TRUSTED_SETTING),
-    ]);
-    return res.json({ success: true, youtubeCodeRecipientUids, shutdownTrustedUserIds });
+    const youtubeCodeRecipientUids = await getUidListSetting(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING);
+    return res.json({ success: true, youtubeCodeRecipientUids });
   } catch (error: any) {
     console.error('[YouSound AI] Settings load failed:', error?.message || error);
     return res.status(500).json({ success: false, error: 'Could not load security bot settings.' });
@@ -510,35 +494,26 @@ app.put('/api/admin/yousound-ai/settings', async (req: Request, res: Response) =
   if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
   try {
     const requestedRecipients: unknown[] = Array.isArray(req.body?.youtubeCodeRecipientUids) ? req.body.youtubeCodeRecipientUids : [];
-    const requestedTrusted: unknown[] = Array.isArray(req.body?.shutdownTrustedUserIds) ? req.body.shutdownTrustedUserIds : [];
     const recipients = [...new Set(requestedRecipients.filter((value): value is string => typeof value === 'string').map(value => value.trim()).filter(Boolean))].slice(0, 500);
-    const trusted = [...new Set(requestedTrusted.filter((value): value is string => typeof value === 'string').map(value => value.trim()).filter(Boolean))].slice(0, 500);
-    if (requestedRecipients.length > 500 || requestedTrusted.length > 500) {
-      return res.status(400).json({ success: false, error: 'A maximum of 500 accounts can be selected in each list.' });
+    if (requestedRecipients.length > 500) {
+      return res.status(400).json({ success: false, error: 'A maximum of 500 accounts can be selected.' });
     }
 
     const allUsers = await getUsersDb();
     const usersByUid = new Map((Array.isArray(allUsers) ? allUsers : []).map((user: any) => [String(user.uid), user]));
     const invalidRecipients = recipients.filter(uid => !isActiveChatAccount(usersByUid.get(uid)));
-    const invalidTrusted = trusted.filter(uid => {
-      const user: any = usersByUid.get(uid);
-      return !user || user.role !== 'user' || !isActiveChatAccount(user);
-    });
-    if (invalidRecipients.length || invalidTrusted.length) {
+    if (invalidRecipients.length) {
       return res.status(409).json({
         success: false,
-        error: 'One or more selected accounts are no longer active, approved, unlocked, and allowed to use chat. Refresh the page and review the lists.',
+        error: 'One or more selected accounts are no longer active, approved, unlocked, and allowed to chat. Refresh the page and review the list.',
       });
     }
 
-    await Promise.all([
-      setPersistentSettingDb(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING, recipients),
-      setPersistentSettingDb(EMERGENCY_SHUTDOWN_TRUSTED_SETTING, trusted),
-    ]);
-    return res.json({ success: true, youtubeCodeRecipientUids: recipients, shutdownTrustedUserIds: trusted });
+    await setPersistentSettingDb(YOUTUBE_MODE_CODE_RECIPIENTS_SETTING, recipients);
+    return res.json({ success: true, youtubeCodeRecipientUids: recipients });
   } catch (error: any) {
     console.error('[YouSound AI] Settings save failed:', error?.message || error);
-    return res.status(500).json({ success: false, error: 'Could not save security bot settings.' });
+    return res.status(500).json({ success: false, error: 'Could not save YouSound AI settings.' });
   }
 });
 
@@ -748,10 +723,54 @@ async function requireYouTubeMember(req: Request, res: Response): Promise<{ uid:
  * The snapshot is read from the persistent database, so clients connected to
  * different app instances still receive the same block/unblock changes.
  */
+// One database poll per Render process, shared by every connected YouTube Mode tab.
+// The previous implementation created a separate 1.5-second database poll for each browser.
+const youtubeModerationStreams = new Set<Response>();
+let youtubeModerationSnapshot: Set<string> | null = null;
+let youtubeModerationSnapshotExpiresAt = 0;
+let youtubeModerationRefresh: Promise<Set<string>> | null = null;
+let youtubeModerationPollTimer: ReturnType<typeof setInterval> | null = null;
+
+async function refreshSharedYouTubeModerationSnapshot(force = false): Promise<Set<string>> {
+  if (!force && youtubeModerationSnapshot && youtubeModerationSnapshotExpiresAt > Date.now()) {
+    return youtubeModerationSnapshot;
+  }
+  if (youtubeModerationRefresh) return youtubeModerationRefresh;
+  const pending = (async () => {
+    const latest = new Set(await getBlockedYouTubeVideoIds());
+    const previous = youtubeModerationSnapshot;
+    youtubeModerationSnapshot = latest;
+    youtubeModerationSnapshotExpiresAt = Date.now() + 10000;
+    if (previous) {
+      const blockedVideoIds = [...latest].filter(id => !previous.has(id));
+      const unblockedVideoIds = [...previous].filter(id => !latest.has(id));
+      if (blockedVideoIds.length || unblockedVideoIds.length) {
+        const payload = 'event: moderation\\ndata: ' + JSON.stringify({ blockedVideoIds, unblockedVideoIds }) + '\\n\\n';
+        for (const client of youtubeModerationStreams) {
+          if (!client.writableEnded && !client.destroyed) client.write(payload);
+        }
+      }
+    }
+    return latest;
+  })().finally(() => { youtubeModerationRefresh = null; });
+  youtubeModerationRefresh = pending;
+  return pending;
+}
+
+function startSharedYouTubeModerationPolling() {
+  if (youtubeModerationPollTimer) return;
+  youtubeModerationPollTimer = setInterval(() => {
+    void refreshSharedYouTubeModerationSnapshot(true).catch((error: any) => {
+      console.warn('[YouTube Safety] Shared moderation refresh failed:', error?.message || error);
+    });
+  }, 10000);
+}
+
 app.get('/api/youtube-mode/events', async (req: Request, res: Response) => {
   try {
     const member = await requireYouTubeMember(req, res);
     if (!member) return;
+    const initial = await refreshSharedYouTubeModerationSnapshot();
     res.status(200).set({
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -759,32 +778,20 @@ app.get('/api/youtube-mode/events', async (req: Request, res: Response) => {
       'X-Accel-Buffering': 'no',
     });
     res.flushHeaders?.();
+    res.write('event: snapshot\\ndata: ' + JSON.stringify({ blockedVideoIds: [...initial] }) + '\\n\\n');
 
-    let previous = new Set(await getBlockedYouTubeVideoIds());
-    res.write('event: snapshot\ndata: ' + JSON.stringify({ blockedVideoIds: [...previous] }) + '\n\n');
-
-    let closed = false;
+    youtubeModerationStreams.add(res);
+    startSharedYouTubeModerationPolling();
     const heartbeat = setInterval(() => {
-      if (!closed) res.write(': keep-alive\n\n');
+      if (!res.writableEnded && !res.destroyed) res.write(': keep-alive\\n\\n');
     }, 20000);
-    const poll = setInterval(async () => {
-      if (closed) return;
-      try {
-        const latest = new Set(await getBlockedYouTubeVideoIds());
-        const blockedVideoIds = [...latest].filter(id => !previous.has(id));
-        const unblockedVideoIds = [...previous].filter(id => !latest.has(id));
-        if (blockedVideoIds.length || unblockedVideoIds.length) {
-          res.write('event: moderation\ndata: ' + JSON.stringify({ blockedVideoIds, unblockedVideoIds }) + '\n\n');
-          previous = latest;
-        }
-      } catch (error: any) {
-        console.warn('[YouTube Safety] Live moderation sync check failed:', error?.message || error);
-      }
-    }, 1500);
     req.on('close', () => {
-      closed = true;
       clearInterval(heartbeat);
-      clearInterval(poll);
+      youtubeModerationStreams.delete(res);
+      if (youtubeModerationStreams.size === 0 && youtubeModerationPollTimer) {
+        clearInterval(youtubeModerationPollTimer);
+        youtubeModerationPollTimer = null;
+      }
     });
   } catch (error: any) {
     console.error('[YouTube Safety] Could not start live moderation stream:', error?.message || error);
@@ -1052,10 +1059,22 @@ const YOUTUBE_MODE_WATCH_ACTIVITY_SETTING = 'youtube_mode_watch_activity_v1';
 const YOUTUBE_MODE_SEARCH_ACTIVITY_SETTING = 'youtube_mode_search_activity_v1';
 const YOUTUBE_MODE_BLOCKED_VIDEOS_SETTING = 'youtube_mode_blocked_videos_v1';
 type YouTubeWatchSafetyDecision = 'pending' | 'safe' | 'review' | 'high-risk' | 'unavailable';
+let blockedYouTubeIdsCache: { expiresAt: number; ids: string[] } | null = null;
+let blockedYouTubeIdsInFlight: Promise<string[]> | null = null;
 async function getBlockedYouTubeVideoIds(): Promise<string[]> {
-  const stored = await getPersistentSettingDb<unknown>(YOUTUBE_MODE_BLOCKED_VIDEOS_SETTING);
-  if (!Array.isArray(stored)) return [];
-  return [...new Set(stored.filter((value): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value)))].slice(-10000);
+  if (blockedYouTubeIdsCache && blockedYouTubeIdsCache.expiresAt > Date.now()) {
+    return blockedYouTubeIdsCache.ids;
+  }
+  if (blockedYouTubeIdsInFlight) return blockedYouTubeIdsInFlight;
+  blockedYouTubeIdsInFlight = (async () => {
+    const stored = await getPersistentSettingDb<unknown>(YOUTUBE_MODE_BLOCKED_VIDEOS_SETTING);
+    const ids = Array.isArray(stored)
+      ? [...new Set(stored.filter((value): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value)))].slice(-10000)
+      : [];
+    blockedYouTubeIdsCache = { ids, expiresAt: Date.now() + 3000 };
+    return ids;
+  })().finally(() => { blockedYouTubeIdsInFlight = null; });
+  return blockedYouTubeIdsInFlight;
 }
 
 async function isYouTubeVideoBlocked(videoId: string): Promise<boolean> {
@@ -3872,32 +3891,16 @@ app.post('/api/ai/assistant', async (req: Request, res: Response) => {
 
     const normalizedCommand = message.trim().toLowerCase();
     if (['/help', 'help'].includes(normalizedCommand)) {
-      const trusted = account.role === 'admin' || await isEmergencyShutdownTrusted(account.uid);
-      const helpReply = trusted
-        ? 'YouSound AI commands: /help shows this message. /shutdown requests the emergency site shutdown and opens a separate confirmation. You can also ask me normal questions in this chat.'
-        : 'YouSound AI can answer questions and help with YouSound. The available command is /help. Emergency shutdown is restricted to administrator-selected Trusted Operators.';
-      return saveChatTurn(helpReply, { commandProcessed: true });
+      return saveChatTurn(
+        'YouSound AI can answer questions and help with YouSound. The available command is /help. Emergency shutdown commands have been retired; active administrators use the visible control on the Periodic Table.',
+        { commandProcessed: true }
+      );
     }
-
     if (['/shutdown', 'shutdown', '/emergency-shutdown', 'emergency shutdown'].includes(normalizedCommand)) {
-      const trusted = account.role === 'admin' || await isEmergencyShutdownTrusted(account.uid);
-      if (!trusted) {
-        return saveChatTurn(
-          'I cannot start an emergency shutdown from this account. Only administrators and accounts explicitly selected as Trusted Shutdown Operators can request it.',
-          { commandProcessed: true }
-        );
-      }
-      const challengeToken = randomBytes(32).toString('hex');
-      const challenge: EmergencyShutdownChallengeRecord = {
-        tokenHash: createHash('sha256').update(challengeToken).digest('hex'),
-        expiresAt: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
-      };
-      await setPersistentSettingDb(EMERGENCY_SHUTDOWN_CHALLENGE_PREFIX + account.uid, challenge);
-      const shutdownReply = 'Trusted Operator verified. This will take the entire YouSound site offline for everyone. Your music, accounts, and database data remain stored, but recovery requires an administrator to change EMERGENCY_RECOVERY.txt in GitHub and deploy a new commit. Confirm separately within 2 minutes to continue.';
-      return saveChatTurn(shutdownReply, {
-        commandProcessed: true,
-        action: { type: 'emergency-shutdown-confirmation', challengeToken },
-      });
+      return saveChatTurn(
+        'Chat-based shutdown has been retired. An active administrator can use the visible emergency control on the Periodic Table.',
+        { commandProcessed: true }
+      );
     }
     const now = Date.now();
     const previous = (aiAssistantRateLimit.get(account.uid) || []).filter((time) => now - time < 60000);
@@ -5413,9 +5416,22 @@ function cleanRadioStationId(value: unknown): string {
 function getRadioConfigKey(stationId: string): string {
   return stationId === 'main' ? RADIO_CONFIG_SETTING : RADIO_CONFIG_SETTING + ':' + stationId;
 }
+const radioConfigReadCache = new Map<string, { expiresAt: number; config: RadioConfig }>();
+const radioConfigReadInFlight = new Map<string, Promise<RadioConfig>>();
 async function getRadioConfig(stationId = 'main'): Promise<RadioConfig> {
-  const saved = await getPersistentSettingDb<RadioConfig>(getRadioConfigKey(stationId));
-  return saved ? { ...DEFAULT_RADIO_CONFIG, ...saved } : { ...DEFAULT_RADIO_CONFIG };
+  const key = getRadioConfigKey(stationId);
+  const cached = radioConfigReadCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.config;
+  const pending = radioConfigReadInFlight.get(key);
+  if (pending) return pending;
+  const refresh = (async () => {
+    const saved = await getPersistentSettingDb<RadioConfig>(key);
+    const config = saved ? { ...DEFAULT_RADIO_CONFIG, ...saved } : { ...DEFAULT_RADIO_CONFIG };
+    radioConfigReadCache.set(key, { config, expiresAt: Date.now() + 2500 });
+    return config;
+  })().finally(() => radioConfigReadInFlight.delete(key));
+  radioConfigReadInFlight.set(key, refresh);
+  return refresh;
 }
 async function getRadioStationRegistry(): Promise<RadioStationSummary[]> {
   const saved = await getPersistentSettingDb<RadioStationSummary[]>(RADIO_STATIONS_SETTING);
@@ -5425,7 +5441,9 @@ async function getRadioStationRegistry(): Promise<RadioStationSummary[]> {
   return [main, ...stations.filter((item) => item.id !== 'main')].slice(0, 12);
 }
 async function saveRadioConfig(stationId: string, config: RadioConfig): Promise<void> {
-  await setPersistentSettingDb(getRadioConfigKey(stationId), config);
+  const configKey = getRadioConfigKey(stationId);
+  await setPersistentSettingDb(configKey, config);
+  radioConfigReadCache.set(configKey, { config: { ...DEFAULT_RADIO_CONFIG, ...config }, expiresAt: Date.now() + 2500 });
   const registry = await getRadioStationRegistry();
   const next: RadioStationSummary = {
     id: stationId, name: String(config.stationName || 'YouSong Radio').slice(0, 80),
@@ -5494,9 +5512,31 @@ app.post('/api/admin/radio/stations', async (req: Request, res: Response) => {
   }
 });
 
+// Radio listeners share one cached clock calibration instead of each request
+// issuing multiple clock SELECTs against Supabase.
+let radioDbClockOffsetMs = 0;
+let radioDbClockSampledAtMs = 0;
+let radioDbClockRefresh: Promise<void> | null = null;
+async function getRadioClockNowMs(): Promise<number> {
+  const now = Date.now();
+  if (!radioDbClockSampledAtMs || now - radioDbClockSampledAtMs >= 1000) {
+    if (!radioDbClockRefresh) {
+      radioDbClockRefresh = (async () => {
+        const before = Date.now();
+        const databaseNow = await getPersistentDbNowMs();
+        const after = Date.now();
+        radioDbClockOffsetMs = databaseNow - (before + after) / 2;
+        radioDbClockSampledAtMs = after;
+      })().finally(() => { radioDbClockRefresh = null; });
+    }
+    await radioDbClockRefresh;
+  }
+  return Date.now() + radioDbClockOffsetMs;
+}
+
 async function resolveRadioState(stationId = 'main') {
   let config = await getRadioConfig(stationId);
-  let now = await getPersistentDbNowMs();
+  let now = await getRadioClockNowMs();
   const playbackRate = Math.min(2, Math.max(0.5, Number(config.playbackRate) || 1));
   const nextStartsAt = config.nextProgram?.startsAt ? new Date(config.nextProgram.startsAt).getTime() : NaN;
 
@@ -5517,12 +5557,13 @@ async function resolveRadioState(stationId = 'main') {
     const promoted = await compareAndSetPersistentSettingDb(getRadioConfigKey(stationId), config, promotedConfig);
     if (!promoted) return resolveRadioState(stationId);
     config = promotedConfig;
+    radioConfigReadCache.set(getRadioConfigKey(stationId), { config, expiresAt: Date.now() + 2500 });
     await clearStationRadioChatMessages(stationId);
   }
 
-  const songs = await getSongsPersistentDb();
-  // Anchor the elapsed clock after the playlist read, immediately before deriving the state.
-  now = await getPersistentDbNowMs();
+  const programSongIds = Array.isArray(config.currentProgram?.songIds) ? config.currentProgram.songIds : [];
+  const songs = await getSongsByIdsPersistentDb(programSongIds);
+  // Reuse the process-wide database clock calibration; no extra SELECT per listener.
   const songMap = new Map(songs.map((song: any) => [String(song.id), song]));
   const playlist = (config.currentProgram?.songIds || [])
     .map((id) => songMap.get(String(id)))
@@ -5575,6 +5616,7 @@ async function resolveRadioState(stationId = 'main') {
       const saved = await compareAndSetPersistentSettingDb(getRadioConfigKey(stationId), config, nextConfig);
       if (!saved) return resolveRadioState(stationId);
       config = nextConfig;
+      radioConfigReadCache.set(getRadioConfigKey(stationId), { config, expiresAt: Date.now() + 2500 });
     }
   }
 
@@ -5619,10 +5661,8 @@ app.get('/api/radio/state', async (req: Request, res: Response) => {
     }
     // Bracket a PostgreSQL clock read with app-server timestamps so the
     // browser clock can be translated to the authoritative database clock.
-    const dbClockRequestStartedAtMs = Date.now();
-    const serverDbTimeMs = await getPersistentDbNowMs();
-    const dbClockRequestFinishedAtMs = Date.now();
-    const databaseOffsetMs = serverDbTimeMs - (dbClockRequestStartedAtMs + dbClockRequestFinishedAtMs) / 2;
+    // resolveRadioState has already ensured a recent shared PostgreSQL clock sample.
+    const databaseOffsetMs = radioDbClockOffsetMs;
     const serverSentAtMs = Date.now();
     return res.json({
       success: true,
@@ -7949,15 +7989,20 @@ app.delete('/api/popups/:id', async (req: Request, res: Response) => {
 // ----------------- BANNER & MAINTENANCE SETTINGS -----------------
 app.post('/api/admin/emergency-shutdown', async (req: Request, res: Response) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
+    // The UI only exposes this control to administrators. Re-read the live account
+    // so a stale browser session cannot retain shutdown authority after role changes.
+    const session = getAuthUser(req);
+    const account = session ? await getUserByUid(session.uid) : null;
+    if (!account || account.role !== 'admin' || !account.isApproved || account.isSuspended || account.isLocked) {
+      return res.status(403).json({ success: false, error: 'An active, approved administrator account is required.' });
+    }
 
-    const confirmationText = String(req.body?.confirmationText || '').trim();
+    if (req.body?.activationSource !== 'periodic-table') {
+      return res.status(400).json({ success: false, error: 'Emergency shutdown can only be initiated from the authorized periodic-table control.' });
+    }
     const elementSequence = Array.isArray(req.body?.elementSequence) ? req.body.elementSequence : [];
     if (elementSequence.join(',') !== 'H,He,Fr,Og') {
       return res.status(400).json({ success: false, error: 'The elemental shutdown sequence is incomplete or out of order.' });
-    }
-    if (confirmationText !== 'SHUT DOWN YOU SONG' || req.body?.confirmDataRetained !== true) {
-      return res.status(400).json({ success: false, error: 'Both shutdown verification steps are required.' });
     }
 
     const deployedCommit = String(process.env.RENDER_GIT_COMMIT || '').trim();
@@ -7973,14 +8018,14 @@ app.post('/api/admin/emergency-shutdown', async (req: Request, res: Response) =>
       activatedCommit: deployedCommit || 'local-development',
       recoveryFileHash,
       activatedAt: new Date().toISOString(),
-      activatedBy: String(getAuthUser(req)?.username || 'admin').slice(0, 80),
-      activatedByUid: String(getAuthUser(req)?.uid || ''),
-      activationSource: 'admin-panel',
+      activatedBy: String(account.username || 'administrator').slice(0, 80),
+      activatedByUid: account.uid,
+      activationSource: 'periodic-table',
     };
     await setPersistentSettingDb(EMERGENCY_SHUTDOWN_SETTING, record);
     emergencyShutdownCache = { checkedAt: Date.now(), record };
 
-    console.error(`[Emergency Shutdown] Activated by ${record.activatedBy} on commit ${record.activatedCommit}.`);
+    console.error('[Emergency Shutdown] Activated from the periodic table by ' + record.activatedBy + ' on commit ' + record.activatedCommit + '.');
     return res.json({
       success: true,
       message: 'Emergency shutdown activated. The site is offline. To restore it, change EMERGENCY_RECOVERY.txt in GitHub and deploy that new commit.',
@@ -8448,89 +8493,11 @@ app.post('/api/chat/announcement-bot/legacy-command', (_req: Request, res: Respo
   });
 });
 
-app.post('/api/emergency-shutdown/trusted-confirm', async (req: Request, res: Response) => {
-  try {
-    const session = getAuthUser(req);
-    if (!session) return res.status(401).json({ success: false, error: 'Please sign in again.' });
-    const account = await getUserByUid(session.uid);
-    if (!isActiveChatAccount(account) || (account.role !== 'admin' && !(await isEmergencyShutdownTrusted(account.uid)))) {
-      return res.status(403).json({ success: false, error: 'This account is no longer authorized as a Trusted Operator.' });
-    }
-
-    const elementSequence = Array.isArray(req.body?.elementSequence) ? req.body.elementSequence : [];
-    if (elementSequence.join(',') !== 'H,He,Fr,Og') {
-      return res.status(400).json({ success: false, error: 'The elemental shutdown sequence is incomplete or out of order.' });
-    }
-    if (String(req.body?.confirmationText || '').trim() !== 'SHUT DOWN YOU SONG' || req.body?.confirmDataRetained !== true) {
-      return res.status(400).json({ success: false, error: 'Both shutdown confirmation steps are required.' });
-    }
-    const suppliedToken = typeof req.body?.challengeToken === 'string' ? req.body.challengeToken : '';
-    if (!/^[a-f0-9]{64}$/i.test(suppliedToken)) return res.status(401).json({ success: false, error: 'The shutdown confirmation expired. Send /shutdown to the bot again.' });
-
-    const challengeKey = EMERGENCY_SHUTDOWN_CHALLENGE_PREFIX + account.uid;
-    const challenge = await getPersistentSettingDb<EmergencyShutdownChallengeRecord>(challengeKey);
-    const expectedHash = typeof challenge?.tokenHash === 'string' ? Buffer.from(challenge.tokenHash, 'hex') : Buffer.alloc(0);
-    const suppliedHash = createHash('sha256').update(suppliedToken).digest();
-    const validHash = expectedHash.length === suppliedHash.length && timingSafeEqual(expectedHash, suppliedHash);
-    const expiresAtMs = challenge?.expiresAt ? Date.parse(challenge.expiresAt) : Number.NaN;
-    if (!validHash || !Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
-      await setPersistentSettingDb(challengeKey, null);
-      return res.status(401).json({ success: false, error: 'The shutdown confirmation expired. Send /shutdown to the bot again.' });
-    }
-
-    const deployedCommit = String(process.env.RENDER_GIT_COMMIT || '').trim();
-    const deployedServiceId = String(process.env.RENDER_SERVICE_ID || '').trim();
-    if (process.env.RENDER === 'true' && (!deployedCommit || !deployedServiceId)) {
-      return res.status(503).json({ success: false, error: 'Render deployment identity is unavailable. Shutdown was not activated.' });
-    }
-
-    // Atomically consume the challenge before changing the site state to prevent concurrent replay.
-    const challengeConsumed = await compareAndSetPersistentSettingDb(challengeKey, challenge, null);
-    if (!challengeConsumed) {
-      return res.status(401).json({ success: false, error: 'This shutdown confirmation has already been used or expired. Send /shutdown to the bot again.' });
-    }
-
-    const recoveryFileHash = getEmergencyRecoveryFileHash();
-    const record: EmergencyShutdownRecord = {
-      enabled: true,
-      activatedServiceId: deployedServiceId || 'local-development',
-      activatedCommit: deployedCommit || 'local-development',
-      recoveryFileHash,
-      activatedAt: new Date().toISOString(),
-      activatedBy: String(account.username || 'Trusted Operator').slice(0, 80),
-      activatedByUid: account.uid,
-      activationSource: 'yousound-ai',
-    };
-    await setPersistentSettingDb(EMERGENCY_SHUTDOWN_SETTING, record);
-    emergencyShutdownCache = { checkedAt: Date.now(), record };
-    try {
-      const botThread: any = await createOrForceChatThreadDb(
-        account.uid,
-        String(account.username || 'Trusted Operator'),
-        YOUSOUND_AI_ID,
-        YOUSOUND_AI_NAME,
-        false
-      );
-      await createChatMessageDb({
-        id: 'msg_' + Date.now() + '_' + randomBytes(4).toString('hex'),
-        threadId: String(botThread.id),
-        senderId: YOUSOUND_AI_ID,
-        senderUsername: YOUSOUND_AI_NAME,
-        receiverId: account.uid,
-        content: 'EMERGENCY SHUTDOWN ACTIVATED. The entire YouSound site has been taken offline. Your data remains stored. An administrator must change EMERGENCY_RECOVERY.txt in GitHub and deploy a new commit to restore access.',
-      });
-    } catch (messageError: any) {
-      console.warn('[YouSound AI] Could not save shutdown confirmation message:', messageError?.message || messageError);
-    }
-    console.error('[Emergency Shutdown] Activated by trusted operator ' + record.activatedBy + ' on commit ' + record.activatedCommit + '.');
-    return res.json({
-      success: true,
-      message: 'Emergency shutdown activated. The site is offline. To restore it, change EMERGENCY_RECOVERY.txt in GitHub and deploy that new commit.',
-    });
-  } catch (error: any) {
-    console.error('[Emergency Shutdown] Trusted activation failed:', error?.message || error);
-    return res.status(503).json({ success: false, error: error?.message || 'Could not activate emergency shutdown.' });
-  }
+app.post('/api/emergency-shutdown/trusted-confirm', (_req: Request, res: Response) => {
+  return res.status(410).json({
+    success: false,
+    error: 'Trusted-operator chat shutdown has been retired. Emergency shutdown is available only through the administrator-only periodic-table control.',
+  });
 });
 
 // Admin force-start a chat between any two users
