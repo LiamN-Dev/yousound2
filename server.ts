@@ -178,7 +178,7 @@ type EmergencyShutdownRecord = {
   activatedAt: string;
   activatedBy: string;
   activatedByUid?: string;
-  activationSource?: 'admin-panel' | 'yousound-ai';
+  activationSource?: 'periodic-table';
 };
 const EMERGENCY_SHUTDOWN_SETTING = 'emergency_shutdown';
 const EMERGENCY_RECOVERY_FILE = path.resolve(process.cwd(), 'EMERGENCY_RECOVERY.txt');
@@ -8014,15 +8014,20 @@ app.delete('/api/popups/:id', async (req: Request, res: Response) => {
 // ----------------- BANNER & MAINTENANCE SETTINGS -----------------
 app.post('/api/admin/emergency-shutdown', async (req: Request, res: Response) => {
   try {
-    if (!isAdminReq(req)) return res.status(403).json({ success: false, error: 'Administrator access required.' });
+    // The UI only exposes this control to administrators. Re-read the live account
+    // so a stale browser session cannot retain shutdown authority after role changes.
+    const session = getAuthUser(req);
+    const account = session ? await getUserByUid(session.uid) : null;
+    if (!account || account.role !== 'admin' || !account.isApproved || account.isSuspended || account.isLocked) {
+      return res.status(403).json({ success: false, error: 'An active, approved administrator account is required.' });
+    }
 
-    const confirmationText = String(req.body?.confirmationText || '').trim();
+    if (req.body?.activationSource !== 'periodic-table') {
+      return res.status(400).json({ success: false, error: 'Emergency shutdown can only be initiated from the authorized periodic-table control.' });
+    }
     const elementSequence = Array.isArray(req.body?.elementSequence) ? req.body.elementSequence : [];
     if (elementSequence.join(',') !== 'H,He,Fr,Og') {
       return res.status(400).json({ success: false, error: 'The elemental shutdown sequence is incomplete or out of order.' });
-    }
-    if (confirmationText !== 'SHUT DOWN YOU SONG' || req.body?.confirmDataRetained !== true) {
-      return res.status(400).json({ success: false, error: 'Both shutdown verification steps are required.' });
     }
 
     const deployedCommit = String(process.env.RENDER_GIT_COMMIT || '').trim();
@@ -8038,14 +8043,14 @@ app.post('/api/admin/emergency-shutdown', async (req: Request, res: Response) =>
       activatedCommit: deployedCommit || 'local-development',
       recoveryFileHash,
       activatedAt: new Date().toISOString(),
-      activatedBy: String(getAuthUser(req)?.username || 'admin').slice(0, 80),
-      activatedByUid: String(getAuthUser(req)?.uid || ''),
-      activationSource: 'admin-panel',
+      activatedBy: String(account.username || 'administrator').slice(0, 80),
+      activatedByUid: account.uid,
+      activationSource: 'periodic-table',
     };
     await setPersistentSettingDb(EMERGENCY_SHUTDOWN_SETTING, record);
     emergencyShutdownCache = { checkedAt: Date.now(), record };
 
-    console.error(`[Emergency Shutdown] Activated by ${record.activatedBy} on commit ${record.activatedCommit}.`);
+    console.error('[Emergency Shutdown] Activated from the periodic table by ' + record.activatedBy + ' on commit ' + record.activatedCommit + '.');
     return res.json({
       success: true,
       message: 'Emergency shutdown activated. The site is offline. To restore it, change EMERGENCY_RECOVERY.txt in GitHub and deploy that new commit.',
@@ -8513,89 +8518,11 @@ app.post('/api/chat/announcement-bot/legacy-command', (_req: Request, res: Respo
   });
 });
 
-app.post('/api/emergency-shutdown/trusted-confirm', async (req: Request, res: Response) => {
-  try {
-    const session = getAuthUser(req);
-    if (!session) return res.status(401).json({ success: false, error: 'Please sign in again.' });
-    const account = await getUserByUid(session.uid);
-    if (!isActiveChatAccount(account) || (account.role !== 'admin' && !(await isEmergencyShutdownTrusted(account.uid)))) {
-      return res.status(403).json({ success: false, error: 'This account is no longer authorized as a Trusted Operator.' });
-    }
-
-    const elementSequence = Array.isArray(req.body?.elementSequence) ? req.body.elementSequence : [];
-    if (elementSequence.join(',') !== 'H,He,Fr,Og') {
-      return res.status(400).json({ success: false, error: 'The elemental shutdown sequence is incomplete or out of order.' });
-    }
-    if (String(req.body?.confirmationText || '').trim() !== 'SHUT DOWN YOU SONG' || req.body?.confirmDataRetained !== true) {
-      return res.status(400).json({ success: false, error: 'Both shutdown confirmation steps are required.' });
-    }
-    const suppliedToken = typeof req.body?.challengeToken === 'string' ? req.body.challengeToken : '';
-    if (!/^[a-f0-9]{64}$/i.test(suppliedToken)) return res.status(401).json({ success: false, error: 'The shutdown confirmation expired. Send /shutdown to the bot again.' });
-
-    const challengeKey = EMERGENCY_SHUTDOWN_CHALLENGE_PREFIX + account.uid;
-    const challenge = await getPersistentSettingDb<EmergencyShutdownChallengeRecord>(challengeKey);
-    const expectedHash = typeof challenge?.tokenHash === 'string' ? Buffer.from(challenge.tokenHash, 'hex') : Buffer.alloc(0);
-    const suppliedHash = createHash('sha256').update(suppliedToken).digest();
-    const validHash = expectedHash.length === suppliedHash.length && timingSafeEqual(expectedHash, suppliedHash);
-    const expiresAtMs = challenge?.expiresAt ? Date.parse(challenge.expiresAt) : Number.NaN;
-    if (!validHash || !Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
-      await setPersistentSettingDb(challengeKey, null);
-      return res.status(401).json({ success: false, error: 'The shutdown confirmation expired. Send /shutdown to the bot again.' });
-    }
-
-    const deployedCommit = String(process.env.RENDER_GIT_COMMIT || '').trim();
-    const deployedServiceId = String(process.env.RENDER_SERVICE_ID || '').trim();
-    if (process.env.RENDER === 'true' && (!deployedCommit || !deployedServiceId)) {
-      return res.status(503).json({ success: false, error: 'Render deployment identity is unavailable. Shutdown was not activated.' });
-    }
-
-    // Atomically consume the challenge before changing the site state to prevent concurrent replay.
-    const challengeConsumed = await compareAndSetPersistentSettingDb(challengeKey, challenge, null);
-    if (!challengeConsumed) {
-      return res.status(401).json({ success: false, error: 'This shutdown confirmation has already been used or expired. Send /shutdown to the bot again.' });
-    }
-
-    const recoveryFileHash = getEmergencyRecoveryFileHash();
-    const record: EmergencyShutdownRecord = {
-      enabled: true,
-      activatedServiceId: deployedServiceId || 'local-development',
-      activatedCommit: deployedCommit || 'local-development',
-      recoveryFileHash,
-      activatedAt: new Date().toISOString(),
-      activatedBy: String(account.username || 'Trusted Operator').slice(0, 80),
-      activatedByUid: account.uid,
-      activationSource: 'yousound-ai',
-    };
-    await setPersistentSettingDb(EMERGENCY_SHUTDOWN_SETTING, record);
-    emergencyShutdownCache = { checkedAt: Date.now(), record };
-    try {
-      const botThread: any = await createOrForceChatThreadDb(
-        account.uid,
-        String(account.username || 'Trusted Operator'),
-        YOUSOUND_AI_ID,
-        YOUSOUND_AI_NAME,
-        false
-      );
-      await createChatMessageDb({
-        id: 'msg_' + Date.now() + '_' + randomBytes(4).toString('hex'),
-        threadId: String(botThread.id),
-        senderId: YOUSOUND_AI_ID,
-        senderUsername: YOUSOUND_AI_NAME,
-        receiverId: account.uid,
-        content: 'EMERGENCY SHUTDOWN ACTIVATED. The entire YouSound site has been taken offline. Your data remains stored. An administrator must change EMERGENCY_RECOVERY.txt in GitHub and deploy a new commit to restore access.',
-      });
-    } catch (messageError: any) {
-      console.warn('[YouSound AI] Could not save shutdown confirmation message:', messageError?.message || messageError);
-    }
-    console.error('[Emergency Shutdown] Activated by trusted operator ' + record.activatedBy + ' on commit ' + record.activatedCommit + '.');
-    return res.json({
-      success: true,
-      message: 'Emergency shutdown activated. The site is offline. To restore it, change EMERGENCY_RECOVERY.txt in GitHub and deploy that new commit.',
-    });
-  } catch (error: any) {
-    console.error('[Emergency Shutdown] Trusted activation failed:', error?.message || error);
-    return res.status(503).json({ success: false, error: error?.message || 'Could not activate emergency shutdown.' });
-  }
+app.post('/api/emergency-shutdown/trusted-confirm', (_req: Request, res: Response) => {
+  return res.status(410).json({
+    success: false,
+    error: 'Trusted-operator chat shutdown has been retired. Emergency shutdown is available only through the administrator-only periodic-table control.',
+  });
 });
 
 // Admin force-start a chat between any two users
