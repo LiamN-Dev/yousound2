@@ -5416,9 +5416,22 @@ function cleanRadioStationId(value: unknown): string {
 function getRadioConfigKey(stationId: string): string {
   return stationId === 'main' ? RADIO_CONFIG_SETTING : RADIO_CONFIG_SETTING + ':' + stationId;
 }
+const radioConfigReadCache = new Map<string, { expiresAt: number; config: RadioConfig }>();
+const radioConfigReadInFlight = new Map<string, Promise<RadioConfig>>();
 async function getRadioConfig(stationId = 'main'): Promise<RadioConfig> {
-  const saved = await getPersistentSettingDb<RadioConfig>(getRadioConfigKey(stationId));
-  return saved ? { ...DEFAULT_RADIO_CONFIG, ...saved } : { ...DEFAULT_RADIO_CONFIG };
+  const key = getRadioConfigKey(stationId);
+  const cached = radioConfigReadCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.config;
+  const pending = radioConfigReadInFlight.get(key);
+  if (pending) return pending;
+  const refresh = (async () => {
+    const saved = await getPersistentSettingDb<RadioConfig>(key);
+    const config = saved ? { ...DEFAULT_RADIO_CONFIG, ...saved } : { ...DEFAULT_RADIO_CONFIG };
+    radioConfigReadCache.set(key, { config, expiresAt: Date.now() + 2500 });
+    return config;
+  })().finally(() => radioConfigReadInFlight.delete(key));
+  radioConfigReadInFlight.set(key, refresh);
+  return refresh;
 }
 async function getRadioStationRegistry(): Promise<RadioStationSummary[]> {
   const saved = await getPersistentSettingDb<RadioStationSummary[]>(RADIO_STATIONS_SETTING);
@@ -5428,7 +5441,9 @@ async function getRadioStationRegistry(): Promise<RadioStationSummary[]> {
   return [main, ...stations.filter((item) => item.id !== 'main')].slice(0, 12);
 }
 async function saveRadioConfig(stationId: string, config: RadioConfig): Promise<void> {
-  await setPersistentSettingDb(getRadioConfigKey(stationId), config);
+  const configKey = getRadioConfigKey(stationId);
+  await setPersistentSettingDb(configKey, config);
+  radioConfigReadCache.set(configKey, { config: { ...DEFAULT_RADIO_CONFIG, ...config }, expiresAt: Date.now() + 2500 });
   const registry = await getRadioStationRegistry();
   const next: RadioStationSummary = {
     id: stationId, name: String(config.stationName || 'YouSong Radio').slice(0, 80),
